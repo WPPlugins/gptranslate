@@ -1,0 +1,156 @@
+=== GPTranslate ===
+
+Tags: multilanguage, languages, indexing, seo, translations
+Tested up to: 6.8.1
+Requires PHP: 7.2
+Stable tag: 2.10.3
+License: GPLv2 or later
+License URI: https://www.gnu.org/licenses/gpl-2.0.html
+
+✨ Instantly translate your WordPress site with AI power! GPTranslate supports 100+ languages with ChatGPT, Gemini, and more!
+
+
+== Description ==
+
+GPTranslate is an innovative multilanguage game changer, truly making the entire translation process incredibly smooth!
+Forget to manually translate your site using the Wordpress multilanguage system. GPTranslate is the most powerful and easiest multilanguage solution that will do it for you!
+GPTranslate integrates with ChatGPT, DeepSeek, Google Gemini and Google AI to translate pages of your website and store translations in the database that can be edited, managed and improved to reach excellent results. It is capable of using the ChatGPT and AI technologies to provide natural and accurate translations like never seen before.
+
+🌍 Tired of manually translating your Wordpress site?
+🌐 Meet GPTranslate - the ultimate multilanguage solution powered by Artificial Intelligence!
+
+🔹 Say Goodbye to Manual Translations
+🔹 Hello to Effortless Multilanguage Management!
+
+💡 What is GPTranslate? 💡
+GPTranslate seamlessly integrates with ChatGPT, DeepSeek, Google Gemini and Google AI to automatically translate your Wordpress website. The translations are stored in your database, allowing easy management, editing, and improvement to achieve outstanding results.
+
+🚀 Why Choose GPTranslate? 🚀
+
+AI-Powered Translations: Natural and accurate translations using the power of AI.
+Cost-Effective: Translate for free or save AI credits by storing translations in a database. Reuse existing translations instantly without repeated costs. Get your entire website translated using ChatGPT and DeepSeek for just $2!
+Multilingual Mastery: Supports over 100 languages and even reads the page text aloud!
+Supports all plugins, themes and page builders including WooCommerce, Elementor, Divi, etc
+
+🚀 [Try the demo site](https://gptranslate.storejextensions.org) 🚀
+ 
+Watch the GPTranslate video now: [youtube https://youtu.be/HjTUecAe7HM]
+
+[View comparison table](https://storejextensions.org/images/gptranslate-infographic.png)
+
+= GPTranslate features =
+
+🎉 Features That Make GPTranslate Stand Out: 🎉
+
+📌 ChatGPT Integration™
+Supports 'gpt3.5', 'gpt4', 'gpt-4o', 'gpt-4-mini' and 'gpt-4o-mini' models (Requires a ChatGPT plan)
+
+📌 DeepSeek integration™
+Requires a DeepSeek plan
+
+📌 Google Gemini integration™
+Starts with a free tier
+
+📌 Google AI Integration™
+Free to use
+
+📌 Database Storage
+Save translations to optimize costs and refine text as needed
+
+📌 Manage Translations
+Easily add, delete, and edit each translated piece of text
+
+📌 Text Analysis
+Extract and translate every piece of text on a page
+
+📌 Multilanguage URLs
+Handle multilanguage URLs, translate metadata and add canonical and hreflang alternate tags for each language to improve SEO
+
+📌 Attributes translation
+Also attributes of HTML tags like 'alt' for images, 'title', 'value' and 'placeholder' can be automatically translated for better SEO, accessibility and UX
+
+📌 Integration with all extensions and templates
+Translations are processed based on the page HTML so it makes no difference which extension, page builder or template you are using
+
+📌 Wordpress Native Integration
+Add missing languages to Wordpress’s native multilanguage system
+
+📌 Auto-Translation
+Detects browser language or the Wordpress multilanguage for automatic translation
+
+📌 Text Reader
+Read page text aloud for an immersive experience
+
+📌 Multiple Layouts
+Display GPTranslate as a floating widget or standard Wordpress module with multilanguage flags
+
+📌 Smart Search integration
+Translations can be automatically indexed by the Wordpress Smart Search and translated pages can appear in search results
+
+📌 Customizable Style
+Easily customize widget style through simple settings
+
+📌 GDPR compliance
+GPTranslate is cookie-free and compliant with privacy laws and GDPR, so there is no need to ask any consent to users
+
+🌐 Experience the Future of Website Translation with GPTranslate! 🌐
+
+👉 Get Started Today and Transform Your Wordpress Site! 👈
+
+🔗 Visit Our Website for more information and to get GPTranslate now!
+
+
+= Documentation =
+
+Download and read the [PDF documentation]( https://storejextensions.org/gptranslate_documentation_wordpress.html ) or visit our [FAQ page]( https://storejextensions.org/faq/gptranslate-faq-common-questions-to-the-usage-of-multilanguage-for-joomla.html) on the main plugin site for more information on how the plugin works and how to configure it. If you have a [license](https://storejextensions.org/extensions/gptranslate.html) for the paid version you can contact us for on site support at gptranslate@storejextensions.org 
+
+
+
+== Installation ==
+
+Upload the GPTranslate plugin to your blog. Activate it, then configure settings based on your preferences. If you need an expertise team to configure the plugin or solve problems, please purchase the paid version and contact us at gptranslate@storejextensions.org
+
+
+== Screenshots ==
+
+1. The admin interface where you manage the list of translations.
+2. Settings for languages.
+3. Settings for AI integration.
+4. The admin interface for editing translations.
+5. Comparison table
+
+
+== Changelog ==
+
+= 2.10 =
+* Added support for real multilanguage URLs with translated alias slugs for SEO-friendly, language-consistent URLs
+* Added dynamic meta title translation based on the translated page content for better localized SEO
+
+= 2.9 =
+* Added integration with DeepSeek AI
+* Added integration with Google Gemini AI
+* Added feature to translate 'alt' attributes of images server-side and manage them in the database
+* Added support for translating 'value' attributes
+* Integrated SimpleHTMLDom for server-side replacements
+* Added system for excluding elements from server-side replacements
+* Added option to choose the storage type (database or cache)
+* Various improvements and bug fixes
+
+= 2.8 =
+* Introduced server-side translation system to apply translations in the generated source code, improving SEO and indexing
+* Added support for translating HTML attributes such as 'alt', 'title', and 'placeholder'
+* Added Smart Search Indexer integration
+* Added support for new ChatGPT models
+* Various improvements and bug fixes
+
+= 2.7 =
+* Added dictionary feature to exclude and replace words with manual translations
+* Added automatic RTL language support
+* Added option to delay ChatGPT requests to optimize API key usage
+* Various improvements and bug fixes
+
+= 2.6 =
+* Improved handling of spaces and non-breaking spaces
+
+= 2.5 =
+* Added feature to synchronize all translations for repeated text across multiple pages
