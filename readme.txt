@@ -3,7 +3,7 @@
 Tags: multilanguage, languages, indexing, seo, translations
 Tested up to: 6.8.1
 Requires PHP: 7.2
-Stable tag: 2.10.4
+Stable tag: 2.10.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 

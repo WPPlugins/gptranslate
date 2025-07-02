@@ -4,7 +4,7 @@
  Plugin URI: https://storejextensions.org/extensions/gptranslate.html
  Description: GPTranslate for Wordpress is the revolutionary multilanguage solution to automatically translate your Wordpress website thanks to the power of Artificial Intelligence like ChatGPT and more.
  Author: JExtensions Store
- Version: 2.10.4
+ Version: 2.10.5
  Author URI: https://storejextensions.org
  License: GPLv2 or later
  License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -21,7 +21,7 @@ class GPTranslate {
     	return selected($current, $value, false);
     }
     
-    public static $pluginVersion = '2.10.4';
+    public static $pluginVersion = '2.10.5';
     
 	/**
 	 * Class constructor and settings inizializer with register_setting
@@ -32,7 +32,7 @@ class GPTranslate {
 		global $wpdb;
 		$this->table_name = $wpdb->prefix . 'gptranslate';
 
-		$this->version = '2.10.4';
+		$this->version = '2.10.5';
 		
 		$settings = get_option ( 'gptranslate_options', [ ] );
 		
