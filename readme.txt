@@ -3,7 +3,7 @@
 Tags: multilanguage, languages, indexing, seo, translations
 Tested up to: 6.8.1
 Requires PHP: 7.2
-Stable tag: 2.10.6
+Stable tag: 2.11
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -121,6 +121,14 @@ Upload the GPTranslate plugin to your blog. Activate it, then configure settings
 
 
 == Changelog ==
+
+= 2.11 =
+* Updated support for Google Gemini API: replaced deprecated model endpoints with new v1beta-compatible URLs
+* Improved compatibility with new Gemini model versions: 1.5, 2.0, 2.5 (Flash, Pro, Flash Lite)
+* Fixed 404 errors caused by outdated Gemini model names (-001) in API requests
+* Improved model selection handling in UI using prefix-matching for gemini-* variants
+* Improved Joomla 5.x compatibility and minor backend UI refinements
+* Codebase updated for full PHP 8.3 compatibility and deprecated function cleanup
 
 = 2.10 =
 * Added support for real multilanguage URLs with translated alias slugs for SEO-friendly, language-consistent URLs
