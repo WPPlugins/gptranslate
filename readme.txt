@@ -3,7 +3,7 @@
 Tags: multilanguage, languages, indexing, seo, translations
 Tested up to: 6.8.1
 Requires PHP: 7.2
-Stable tag: 2.11
+Stable tag: 2.12
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -32,7 +32,7 @@ Cost-Effective: Translate for free or save AI credits by storing translations in
 Multilingual Mastery: Supports over 100 languages and even reads the page text aloud!
 Supports all plugins, themes and page builders including WooCommerce, Elementor, Divi, etc
 
-🚀 [Try the demo site](https://gptranslate.storejextensions.org) 🚀
+🚀 [Try the demo site](https://gptranslate.storejextensions.org) install the FREE version or download the [unlimited FULL version](https://storejextensions.org/extensions/gptranslate.html) 🚀
  
 Watch the GPTranslate video now: [youtube https://youtu.be/HjTUecAe7HM]
 
@@ -100,15 +100,25 @@ GPTranslate is cookie-free and compliant with privacy laws and GDPR, so there is
 🔗 Visit Our Website for more information and to get GPTranslate now!
 
 
+== FREE vs FULL version ==
+
+The FREE version of GPTranslate is limited to the FREE quota usage:
+
+- ✅ Automatically Translating up to **500 words per page with AI**
+- ✅ Reading aloud up to **100 words per page**
+
+Upgrade to the [FULL](https://storejextensions.org/extensions/gptranslate.html) version to remove limits and unlock all premium features, extended integrations, and professional support.
+
+
 = Documentation =
 
-Download and read the [PDF documentation]( https://storejextensions.org/gptranslate_documentation_wordpress.html ) or visit our [FAQ page]( https://storejextensions.org/faq/gptranslate-faq-common-questions-to-the-usage-of-multilanguage-for-joomla.html) on the main plugin site for more information on how the plugin works and how to configure it. If you have a [license](https://storejextensions.org/extensions/gptranslate.html) for the paid version you can contact us for on site support at gptranslate@storejextensions.org 
+Download and read the [PDF documentation]( https://storejextensions.org/gptranslate_documentation_wordpress.html ) or visit our [FAQ page]( https://storejextensions.org/faq/gptranslate-faq-common-questions-to-the-usage-of-multilanguage-for-joomla.html) on the main plugin site for more information on how the plugin works and how to configure it. If you have a [license](https://storejextensions.org/extensions/gptranslate.html) for the full version you can contact us for on site support at gptranslate@storejextensions.org 
 
 
 
 == Installation ==
 
-Upload the GPTranslate plugin to your blog. Activate it, then configure settings based on your preferences. If you need an expertise team to configure the plugin or solve problems, please purchase the paid version and contact us at gptranslate@storejextensions.org
+Upload the GPTranslate plugin to your blog. Activate it, then configure settings based on your preferences. If you need an expertise team to configure the plugin or solve problems, please purchase the full version and contact us at gptranslate@storejextensions.org
 
 
 == Screenshots ==
@@ -121,6 +131,9 @@ Upload the GPTranslate plugin to your blog. Activate it, then configure settings
 
 
 == Changelog ==
+
+= 2.12 =
+* Updated integration for AI API: new models and improved performance
 
 = 2.11 =
 * Updated support for Google Gemini API: replaced deprecated model endpoints with new v1beta-compatible URLs
