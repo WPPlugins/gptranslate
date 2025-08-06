@@ -2,9 +2,9 @@
 /*
  Plugin Name: GPTranslate
  Plugin URI: https://storejextensions.org/extensions/gptranslate.html
- Description: GPTranslate for Wordpress is the revolutionary multilanguage solution to automatically translate your Wordpress website thanks to the power of Artificial Intelligence like ChatGPT and more. ⚠️GPTranslate FREE Mode active
+ Description: GPTranslate for Wordpress is the revolutionary multilanguage solution to automatically translate your Wordpress website thanks to the power of Artificial Intelligence like ChatGPT, Deepseek, Gemini and more. ⚠️GPTranslate FREE Mode active
  Author: JExtensions Store
- Version: 2.12
+ Version: 2.13
  Author URI: https://storejextensions.org
  License: GPLv2 or later
  License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -21,7 +21,7 @@ class GPTranslate {
     	return selected($current, $value, false);
     }
     
-    public static $pluginVersion = '2.12';
+    public static $pluginVersion = '2.13';
     
 	/**
 	 * Class constructor and settings inizializer with register_setting
@@ -32,7 +32,7 @@ class GPTranslate {
 		global $wpdb;
 		$this->table_name = $wpdb->prefix . 'gptranslate';
 
-		$this->version = '2.12';
+		$this->version = '2.13';
 		
 		$settings = get_option ( 'gptranslate_options', [ ] );
 		
@@ -49,6 +49,15 @@ class GPTranslate {
 		] );
 
 		add_action ( 'admin_init', function () {
+			// Disable WordPress emoji script and styles
+			remove_action('wp_head', 'print_emoji_detection_script', 7);
+			remove_action('admin_print_scripts', 'print_emoji_detection_script');
+			remove_action('wp_print_styles', 'print_emoji_styles');
+			remove_action('admin_print_styles', 'print_emoji_styles');
+			remove_filter('the_content_feed', 'wp_staticize_emoji');
+			remove_filter('comment_text_rss', 'wp_staticize_emoji');
+			remove_filter('wp_mail', 'wp_staticize_emoji_for_email');
+			
 			function gptranslate_sanitize_options( $options ) {
 				$clean = [];
 				$clean = $options;

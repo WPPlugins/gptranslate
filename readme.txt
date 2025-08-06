@@ -3,7 +3,7 @@
 Tags: multilanguage, languages, indexing, seo, translations
 Tested up to: 6.8.1
 Requires PHP: 7.2
-Stable tag: 2.12
+Stable tag: 2.13
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -12,7 +12,7 @@ License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
 == Description ==
 
-GPTranslate is an innovative multilanguage game changer, truly making the entire translation process incredibly smooth.
+GPTranslate is an innovative multilanguage game changer, truly making the entire translation process incredibly smooth. Stop using outdated auto-translators. Go AI.
 Forget to manually translate your site using the Wordpress multilanguage system. GPTranslate is the most powerful and easiest multilanguage solution that will do it for you!
 GPTranslate integrates with ChatGPT, DeepSeek, Google Gemini and Google AI to translate pages of your website and store translations in the database that can be edited, managed and improved to reach excellent results. It is capable of using the ChatGPT and AI technologies to provide natural and accurate translations like never seen before.
 
@@ -131,6 +131,9 @@ Upload the GPTranslate plugin to your blog. Activate it, then configure settings
 
 
 == Changelog ==
+
+= 2.13 =
+* Management for core emoji interface
 
 = 2.12 =
 * Updated integration for AI API: new models and improved performance

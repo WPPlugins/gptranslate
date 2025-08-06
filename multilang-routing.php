@@ -520,6 +520,15 @@ if (! is_admin ()) {
 						$original_url = $matches[1];
 						$url = $original_url;
 						
+						// Skip image links (lightbox etc.)
+						$image_extensions = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'bmp', 'tiff'];
+						$lower_url = strtolower(parse_url($url, PHP_URL_PATH));
+						foreach ($image_extensions as $ext) {
+							if (str_ends_with($lower_url, '.' . $ext)) {
+								return $matches[0];
+							}
+						}
+						
 						// Skip external URLs
 						if (preg_match('#^https?://#', $url) && strpos($url, $parsed_site_url['host']) === false) {
 							return $matches[0];
