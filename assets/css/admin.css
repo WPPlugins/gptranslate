@@ -87,10 +87,6 @@ img.gptranslate-plugin-icon {
 	font-weight: 600;
 }
 
-.gpt-table .icon-style {
-	color:
-}
-
 .form-table th {
 	vertical-align: top;
 	text-align: left;
@@ -263,20 +259,13 @@ button.group-sync span.icon-refresh.icon-working {
 	animation: spin 2s infinite linear;
 }
 
-@
-keyframes spin { 0% {
-	transform: rotate(0deg);
-}
-
-100
-%
-{
-transform
-:
-rotate(
-360deg
-);
-}
+@keyframes spin {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
 }
 
 /* Badges */
@@ -383,6 +372,10 @@ table.form-table th.settings-label-separator {
     border-left: 4px solid #2271b1;
 }
 
+table.widefat.fixed.striped a:focus {
+	box-shadow: none;
+}
+
 input[type=radio][name*="gptranslate_options"] {
 	display: none;
 }
@@ -484,3 +477,9 @@ div.action-buttons-toolbar {
 input[name='import_file'] {
 	margin-left: 5px;
 }
+
+#translations_json {
+	display: none !important;
+}
+
+@media (max-width: 1280px) { body.toplevel_page_gptranslate, body.gptranslate_page_gptranslate-settings { min-width: 1280px; overflow-x: auto }}

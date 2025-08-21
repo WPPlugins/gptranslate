@@ -4,7 +4,7 @@
  Plugin URI: https://storejextensions.org/extensions/gptranslate.html
  Description: GPTranslate for Wordpress is the revolutionary multilanguage solution to automatically translate your Wordpress website thanks to the power of Artificial Intelligence like ChatGPT, Deepseek, Gemini and more. ⚠️GPTranslate FREE Mode active
  Author: JExtensions Store
- Version: 2.13
+ Version: 2.14
  Author URI: https://storejextensions.org
  License: GPLv2 or later
  License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -21,7 +21,7 @@ class GPTranslate {
     	return selected($current, $value, false);
     }
     
-    public static $pluginVersion = '2.13';
+    public static $pluginVersion = '2.14';
     
 	/**
 	 * Class constructor and settings inizializer with register_setting
@@ -32,14 +32,14 @@ class GPTranslate {
 		global $wpdb;
 		$this->table_name = $wpdb->prefix . 'gptranslate';
 
-		$this->version = '2.13';
+		$this->version = '2.14';
 		
 		$settings = get_option ( 'gptranslate_options', [ ] );
 		
 		// Include various functions like multilanguage URLs, hreflang tag, HTML lang attribute rewriting
 		require_once plugin_dir_path(__FILE__) . 'multilang-routing.php';
 		
-		if ( $settings ['serverside_translations'] == 1 ) {
+		if ( isset($settings ['serverside_translations']) && $settings ['serverside_translations'] == 1 ) {
 			require_once plugin_dir_path(__FILE__) . 'serverside-translations.php';
 		}
 		
@@ -111,6 +111,12 @@ class GPTranslate {
 					session_start();
 				}
 				
+				// Reset session vars after update
+				if (isset($_SESSION['gptranslate_update_version']) && version_compare($currentVersion, $_SESSION['gptranslate_update_version'], '>=')) {
+					unset($_SESSION['gptranslate_update_version']);
+					unset($_SESSION['gptranslate_update_checked']);
+				}
+
 				// Check if the update check has been done in this session
 				if (!isset($_SESSION['gptranslate_update_checked']) || $_SESSION['gptranslate_update_checked'] !== true) {
 					
@@ -291,7 +297,7 @@ class GPTranslate {
         		'alt_flags' => [],
         		'languages' => ['en', 'es', 'de', 'it', 'fr'],
         		'enable_reader' => '0',
-        		'responsivevoice_apikey' => 'MXQg7jpJ',
+        		'responsivevoice_apikey' => 'WLXcRhDN',
         		'responsivevoice_language_gender' => 'auto',
         		'responsivevoice_volume_tts' => '100',
         		'responsivevoice_voice_speed' => 'normal',
@@ -618,7 +624,7 @@ class GPTranslate {
         	echo '<table class="widefat fixed striped">';
         	echo '<thead><tr>';
         	echo '<th style="width: 1%"><input class="form-check-input" autocomplete="off" type="checkbox" id="checkall"></th>';
-        	echo '<th style="width: 1%">ID</th>';
+        	echo '<th style="width: 2%;;white-space:nowrap">ID</th>';
         	if($opts['rewrite_language_alias'] == 1) {
 	        	echo '<th style="width: 18%">' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_LINK_PAGE')) . '</th>';
         		echo '<th style="width: 18%">' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_TRANSLATED_ALIAS')) . '</th>';
@@ -630,7 +636,7 @@ class GPTranslate {
         	echo '<th>' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_LANGUAGE_ORIGINAL')) . '</th>';
         	echo '<th>' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_LANGUAGE_TRANSLATED')) . '</th>';
         	echo '<th>' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_PUBLISHED_GENERIC')) . '</th>';
-        	echo '<th>' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_TRANSLATIONS_ENGINE')) . '</th>';
+        	echo '<th style="width:5%">' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_TRANSLATIONS_ENGINE')) . '</th>';
         	echo '<th>' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_TRANSLATIONS_DATE')) . '</th>';
         	echo '<th>' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_ACTIONS')) . '</th>';
         	echo '</tr></thead>';
@@ -739,7 +745,7 @@ class GPTranslate {
 		        					 
         		echo '<tr>';
         		echo "<td style='width: 1%'><input class='form-check-input' autocomplete='off' type='checkbox' id='cb0' name='gptid[]' value='" . esc_attr($r->id) . "'></td>";
-        		echo "<td style='width: 1%'>". esc_html($r->id) . "</td>";
+        		echo "<td style='width: 2%;white-space:nowrap'>". esc_html($r->id) . "</td>";
         		echo "<td><a href='" . esc_attr( $link ) . "'><span class='icon-style' aria-hidden='true'>📝</span>" . esc_html( $r->pagelink ) . "</a><a class='doublesize-icon' href='" . esc_attr( $r->pagelink ) . "' target='_blank'>↗</a></td>";
         		if($opts['rewrite_language_alias'] == 1) {
         			echo $r->translated_alias ? "<td><a href='" . esc_attr( $r->translated_alias ) . "'>" . esc_html( $r->translated_alias ) . "</a><a class='doublesize-icon' href='" . esc_attr( $r->translated_alias ) . "' target='_blank'>↗</a></td>" : '<td>-</td>';
@@ -1014,8 +1020,17 @@ class GPTranslate {
 		wp_enqueue_script('gptranslate-main-inline');
 
 		// Example: $settings is an array like in Joomla
-		$ajaxEndpoint = esc_url_raw(rest_url('gptranslate/v1/request'));
 		$base64Encode = 'base' . 64 . '_encode';
+		$key = $settings['chatgpt_apikey'];
+		$key = strrev($key);
+		$secret = 'gptranslate';
+		$out = '';
+		for ($i = 0; $i < strlen($key); $i++) {
+			$out .= chr(ord($key[$i]) ^ ord($secret[$i % strlen($secret)]));
+		}
+		$encoded = $base64Encode($out);
+		
+		$ajaxEndpoint = esc_url_raw(rest_url('gptranslate/v1/request'));
 		
 		$inlineScript = 'var gptServerSideLink = "' . esc_js($ajaxEndpoint) . '";
 						 var gptApiKey = "' . esc_js(hash( 'sha256', get_site_url() )) . '";
@@ -1042,7 +1057,7 @@ class GPTranslate {
 					     var gptIgnoreQuerystring = ' . (int)$settings['ignore_querystring'] . ';
 					     var gptChatgptGtranslateRequestDelay = ' . (int)$settings['chatgpt_gtranslate_request_delay'] . ';
 					     var gptInitialTranslationDelay = ' . (int)$settings['initial_translation_delay'] . ';
-					     var chatgptApiKey = "' . esc_js($base64Encode($settings['chatgpt_apikey'])) . '";
+					     var chatgptApiKey = "' . esc_js($encoded) . '";
 					     var chatgptApiModel = "' . esc_js($settings['chatgpt_model']) . '";
 					     var chatgptRequestMessage = "' . str_ireplace("\'", "'", esc_js(str_ireplace(['"' , "\r", "\n"], ['' , ' ', ' '], $settings['chatgpt_request_message']))) . '";
 					     var chatgptRequestConversationMode = "' . esc_js($settings['chatgpt_request_conversation_mode']) . '";

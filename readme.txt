@@ -3,18 +3,20 @@
 Tags: multilanguage, languages, indexing, seo, translations
 Tested up to: 6.8.1
 Requires PHP: 7.2
-Stable tag: 2.13
+Stable tag: 2.14
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-✨ Instantly translate your WordPress site with AI power! GPTranslate supports 100+ languages with ChatGPT, Gemini, and more!
+✨ Instantly translate your WordPress site with AI power! GPTranslate supports 100+ languages with ChatGPT 5, Gemini, and more!
 
 
 == Description ==
 
-GPTranslate is an innovative multilanguage game changer, truly making the entire translation process incredibly smooth. Stop using outdated auto-translators. Go AI.
+GPTranslate is an innovative multilanguage game changer, truly making the entire translation process incredibly smooth. Stop using outdated auto-translators. 
+ChatGPT 5 Translates Your Site. Experience Next-Level AI Translation. Go AI.
 Forget to manually translate your site using the Wordpress multilanguage system. GPTranslate is the most powerful and easiest multilanguage solution that will do it for you!
 GPTranslate integrates with ChatGPT, DeepSeek, Google Gemini and Google AI to translate pages of your website and store translations in the database that can be edited, managed and improved to reach excellent results. It is capable of using the ChatGPT and AI technologies to provide natural and accurate translations like never seen before.
+With GPTranslate and ChatGPT 5, your Wordpress website speaks every language like never before. Try it now and take your global communication to the next level!
 
 🌍 Tired of manually translating your Wordpress site?
 🌐 Meet GPTranslate - the ultimate multilanguage solution powered by Artificial Intelligence!
@@ -34,7 +36,7 @@ Supports all plugins, themes and page builders including WooCommerce, Elementor,
 
 🚀 [Try the demo site](https://gptranslate.storejextensions.org) install the FREE version or download the [unlimited FULL version](https://storejextensions.org/extensions/gptranslate.html) 🚀
  
-Watch the GPTranslate video now: [youtube https://youtu.be/HjTUecAe7HM]
+Watch the GPTranslate video now: [youtube https://youtu.be/xZYIxOEmOuM]
 
 [View comparison table](https://storejextensions.org/images/gptranslate-infographic.png)
 
@@ -43,7 +45,7 @@ Watch the GPTranslate video now: [youtube https://youtu.be/HjTUecAe7HM]
 🎉 Features That Make GPTranslate Stand Out: 🎉
 
 📌 ChatGPT Integration™
-Supports 'gpt3.5', 'gpt4', 'gpt-4o', 'gpt-4-mini' and 'gpt-4o-mini' models (Requires a ChatGPT plan)
+Supports 'GPT-5', 'GPT-4', 'GPT-3.5' models (Requires a ChatGPT plan)
 
 📌 DeepSeek integration™
 Requires a DeepSeek plan
@@ -131,6 +133,15 @@ Upload the GPTranslate plugin to your blog. Activate it, then configure settings
 
 
 == Changelog ==
+
+= 2.14 =
+* ChatGPT 5 new models
+* ChatGPT 4.1 new models
+* Improved translations
+* Increased efficency
+* Improved links rewriting for images
+* Increased security
+* Bugs fix
 
 = 2.13 =
 * Management for core emoji interface
