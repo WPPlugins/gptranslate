@@ -184,7 +184,7 @@ if (! is_admin ()) {
 		// Check translated alias
 		$table = $wpdb->prefix . 'gptranslate';
 		$query = $wpdb->prepare(
-				"SELECT pagelink FROM $table WHERE published = 1 AND languagetranslated = %s AND (
+						"SELECT pagelink FROM $table WHERE published = 1 AND languagetranslated = %s AND (
 						translated_alias = %s OR translated_alias = %s)",
 						$currentLang, $rawUri, $rawUriWithSlash );
 		
@@ -480,6 +480,11 @@ if (! is_admin ()) {
 				return;
 			}
 
+			// Skip the default language if enabled
+			if(isset($settings ['omit_prefix_original_language']) && $settings ['omit_prefix_original_language'] == 1) {
+				return;
+			}
+
 			// Redirect to default language
 			$_SESSION ['gptranslate_redirected'] = $uri;
 			wp_redirect ( home_url ( "/{$default_lang}{$uri}" ), 301 );
@@ -516,7 +521,7 @@ if (! is_admin ()) {
 					$parsed_site_url = wp_parse_url($site_url);
 					$base_path = rtrim($parsed_site_url['path'] ?? '', '');
 					
-					return preg_replace_callback('#<a\s[^>]*href=["\']([^"\']+)["\']#i', function ($matches) use ($current_lang, $gpt_supported_languages, $parsed_site_url, $base_path, $site_url) {
+					return preg_replace_callback('#<a\s[^>]*href=["\']([^"\']+)["\']#i', function ($matches) use ($current_lang, $gpt_supported_languages, $parsed_site_url, $base_path, $site_url, $settings) {
 						$original_url = $matches[1];
 						$url = $original_url;
 						
@@ -539,6 +544,12 @@ if (! is_admin ()) {
 							return $matches[0];
 						}
 						
+						// Skip adding prefix for default language if enabled
+						$defaultOriginalLanguage = get_option ( 'gptranslate_options' ) ['language'] ?? 'en';
+						if (isset($settings['omit_prefix_original_language']) && $settings['omit_prefix_original_language'] == 1 && $current_lang == $defaultOriginalLanguage) {
+							return $matches[0];
+						}
+
 						// Convert absolute local URL to relative
 						if (strpos($url, $parsed_site_url['scheme'] . '://' . $parsed_site_url['host']) === 0) {
 							$url = substr($url, strlen($parsed_site_url['scheme'] . '://' . $parsed_site_url['host']));

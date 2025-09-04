@@ -3,7 +3,7 @@
 Tags: multilanguage, languages, indexing, seo, translations
 Tested up to: 6.8.1
 Requires PHP: 7.2
-Stable tag: 2.14
+Stable tag: 2.14.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -133,6 +133,9 @@ Upload the GPTranslate plugin to your blog. Activate it, then configure settings
 
 
 == Changelog ==
+
+= 2.14.1 =
+* New option to omit the URL prefix for the default language 
 
 = 2.14 =
 * ChatGPT 5 new models

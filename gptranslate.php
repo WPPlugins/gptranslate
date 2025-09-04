@@ -4,7 +4,7 @@
  Plugin URI: https://storejextensions.org/extensions/gptranslate.html
  Description: GPTranslate for Wordpress is the revolutionary multilanguage solution to automatically translate your Wordpress website thanks to the power of Artificial Intelligence like ChatGPT, Deepseek, Gemini and more. ⚠️GPTranslate FREE Mode active
  Author: JExtensions Store
- Version: 2.14
+ Version: 2.14.1
  Author URI: https://storejextensions.org
  License: GPLv2 or later
  License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -21,7 +21,7 @@ class GPTranslate {
     	return selected($current, $value, false);
     }
     
-    public static $pluginVersion = '2.14';
+    public static $pluginVersion = '2.14.1';
     
 	/**
 	 * Class constructor and settings inizializer with register_setting
@@ -32,7 +32,7 @@ class GPTranslate {
 		global $wpdb;
 		$this->table_name = $wpdb->prefix . 'gptranslate';
 
-		$this->version = '2.14';
+		$this->version = '2.14.1';
 		
 		$settings = get_option ( 'gptranslate_options', [ ] );
 		
@@ -1039,6 +1039,7 @@ class GPTranslate {
 					     var gptMaxTranslationsPerRequest = ' . (int)$settings['max_translations_per_request'] . ';
 					     var maxCharactersPerRequest = ' . (int)$settings['max_characters_per_request'] . ';
 					     var gptRewriteLanguageUrl = ' . (int)$settings['rewrite_language_url'] . ';
+						 var gptOmitPrefixOriginalLanguage = ' . (isset($settings['omit_prefix_original_language']) ? (int)$settings['omit_prefix_original_language'] : 0) . ';
 						 var gptRewriteLanguageAlias = ' . (int)$settings['rewrite_language_alias'] . ';
 						 var gptRewriteLanguageAliasOriginalLanguage = ' . (int)$settings['rewrite_language_alias_original_language'] . ';
 					     var gptAutoSetLanguageDirection = ' . (int)$settings['auto_set_language_direction'] . ';
@@ -1215,6 +1216,29 @@ class GPTranslate {
     }
 }
 
+// Force WordPress.org update check on plugin activation
+register_activation_hook( __FILE__, function() {
+	if ( function_exists('wp_update_plugins') ) {
+		wp_update_plugins();
+	}
+});
+	
+// Schedule a daily update check
+add_action( 'gptranslate_daily_update_check', function() {
+	if ( function_exists('wp_update_plugins') ) {
+		wp_update_plugins();
+	}
+});
+
+if ( ! wp_next_scheduled( 'gptranslate_daily_update_check' ) ) {
+	wp_schedule_event( time(), 'daily', 'gptranslate_daily_update_check' );
+}
+
+// 🧹 Cleanup scheduled event on deactivation
+register_deactivation_hook( __FILE__, function() {
+	wp_clear_scheduled_hook( 'gptranslate_daily_update_check' );
+});
+		
 /**
  * Global function to add links to WP
  *
