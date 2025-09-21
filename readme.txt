@@ -3,7 +3,7 @@
 Tags: multilanguage, languages, indexing, seo, translations
 Tested up to: 6.8.1
 Requires PHP: 7.2
-Stable tag: 2.14.1
+Stable tag: 2.15
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -14,7 +14,7 @@ License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
 GPTranslate is an innovative multilanguage game changer, truly making the entire translation process incredibly smooth. Stop using outdated auto-translators. 
 ChatGPT 5 Translates Your Site. Experience Next-Level AI Translation. Go AI.
-Forget to manually translate your site using the Wordpress multilanguage system. GPTranslate is the most powerful and easiest multilanguage solution that will do it for you!
+Forget to manually translate your site using the Wordpress multilanguage system. GPTranslate is the most powerful and easiest solution featuring a revolutionary Crawler System™ that can automatically scan and translate your entire website into every enabled language.
 GPTranslate integrates with ChatGPT, DeepSeek, Google Gemini and Google AI to translate pages of your website and store translations in the database that can be edited, managed and improved to reach excellent results. It is capable of using the ChatGPT and AI technologies to provide natural and accurate translations like never seen before.
 With GPTranslate and ChatGPT 5, your Wordpress website speaks every language like never before. Try it now and take your global communication to the next level!
 
@@ -83,11 +83,17 @@ Detects browser language or the Wordpress multilanguage for automatic translatio
 📌 Text Reader
 Read page text aloud for an immersive experience
 
+📌 Crawler system™
+Automatically translate the whole website in every enabled language by scanning all pages
+
+📌 XML Sitemap
+GPTranslate includes an XML sitemap generator for all translated URLs
+
 📌 Multiple Layouts
 Display GPTranslate as a floating widget or standard Wordpress module with multilanguage flags
 
-📌 Smart Search integration
-Translations can be automatically indexed by the Wordpress Smart Search and translated pages can appear in search results
+📌 Import/Export Translations (CSV & XLIFF)  
+Easily export all translations in CSV or industry-standard XLIFF format, so professional translators can refine content using CAT tools (Trados, MemoQ, etc.) and then reimport the corrected files back into WordPress with one click
 
 📌 Customizable Style
 Easily customize widget style through simple settings
@@ -108,6 +114,7 @@ The FREE version of GPTranslate is limited to the FREE quota usage:
 
 - ✅ Automatically Translating up to **500 words per page with AI**
 - ✅ Reading aloud up to **100 words per page**
+- ✅ Crawling up to **10 pages**
 
 Upgrade to the [FULL](https://storejextensions.org/extensions/gptranslate.html) version to remove limits and unlock all premium features, extended integrations, and professional support.
 
@@ -133,6 +140,12 @@ Upload the GPTranslate plugin to your blog. Activate it, then configure settings
 
 
 == Changelog ==
+
+= 2.15 =
+* New crawler system to automatically pre-translate all pages of the website
+* New system to manage metadata translations with preferred AI
+* New XLIFF import/export format for professional translators
+* Bugs fix
 
 = 2.14.1 =
 * New option to omit the URL prefix for the default language 

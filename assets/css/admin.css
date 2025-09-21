@@ -133,6 +133,7 @@ form.form-filter-container {
 	display: flex;
 	justify-content: space-between;
 	margin-bottom: 10px;
+	position: relative;
 }
 
 .translations-container {
@@ -480,6 +481,41 @@ input[name='import_file'] {
 
 #translations_json {
 	display: none !important;
+}
+
+.wp-core-ui .button-warning,
+.wp-core-ui .button-warning:focus,
+.wp-core-ui .button-warning:active {
+    background: #f15116;
+    border-color: #d43900;
+    color: #fff;
+}
+
+.wp-core-ui .button-warning:hover {
+    background: #d43900;
+    border-color: #d43900;
+    color: #fff;
+}
+
+.wp-core-ui .button-warning.button-crawler {
+    position: absolute;
+    top: 40px;
+    right: 0;
+    box-shadow: none;
+}
+
+div.wrap:has(input.button-crawler) {
+	position: relative;
+}
+
+div.wrap:has(#notranslations-notice) .button-warning.button-crawler {
+    top: -40px;
+}
+
+@media (max-width: 782px) { 
+	.wp-core-ui .button-warning.button-crawler {
+	    top: 50px;
+	}
 }
 
 @media (max-width: 1280px) { body.toplevel_page_gptranslate, body.gptranslate_page_gptranslate-settings { min-width: 1280px; overflow-x: auto }}
