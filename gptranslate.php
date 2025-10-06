@@ -4,7 +4,7 @@
  Plugin URI: https://storejextensions.org/extensions/gptranslate.html
  Description: GPTranslate for Wordpress is the revolutionary multilanguage solution to automatically translate your Wordpress website thanks to the power of Artificial Intelligence like ChatGPT, Deepseek, Gemini and more. ⚠️GPTranslate FREE Mode active
  Author: JExtensions Store
- Version: 2.15
+ Version: 2.15.1
  Author URI: https://storejextensions.org
  License: GPLv2 or later
  License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -21,7 +21,7 @@ class GPTranslate {
     	return selected($current, $value, false);
     }
     
-    public static $pluginVersion = '2.15';
+    public static $pluginVersion = '2.15.1';
     
 	/**
 	 * Class constructor and settings inizializer with register_setting
@@ -32,7 +32,7 @@ class GPTranslate {
 		global $wpdb;
 		$this->table_name = $wpdb->prefix . 'gptranslate';
 
-		$this->version = '2.15';
+		$this->version = '2.15.1';
 		
 		$settings = get_option ( 'gptranslate_options', [ ] );
 		
@@ -1248,6 +1248,55 @@ class GPTranslate {
 				[],
 				'5.3.2'
 			);
+        } else {
+        	// Add custom CSS only to replicate the toast and progress styles of Bootstrap
+        	wp_register_style('gptranslate-bootstrap-style', false, [], $this->version);
+        	wp_enqueue_style('gptranslate-bootstrap-style');
+        	wp_add_inline_style('gptranslate-bootstrap-style', '
+		        .progress-gptranslate,.progress-gptranslate-reading{display:flex;height:1rem;overflow:hidden;font-size:.75rem;background-color:#e9ecef;border-radius:0.25rem}
+		        .progress-gptranslate .toast,.progress-gptranslate-reading .toast{width:350px;max-width:100%;font-size:0.875rem;pointer-events:auto;background-color:rgba(255,255,255,0.85);background-clip:padding-box;border:1px solid rgba(0,0,0,0.1);box-shadow:0 0.5rem 1rem rgba(0,0,0,0.15);border-radius:0.25rem}
+		        .progress-gptranslate .toast.show,.progress-gptranslate-reading .toast.show{display:block}
+		        .progress-gptranslate .toast-header,.progress-gptranslate-reading .toast-header{display:flex;align-items:center;padding:0.5rem 0.75rem;color:#6c757d;background-color:rgba(255,255,255,0.85);background-clip:padding-box;border-bottom:1px solid rgba(0,0,0,0.05);border-top-left-radius:calc(0.25rem - 1px);border-top-right-radius:calc(0.25rem - 1px)}
+		        .progress-gptranslate .toast-body,.progress-gptranslate-reading .toast-body{padding:0.75rem}
+		        .progress-gptranslate .progress-bar,.progress-gptranslate-reading .progress-bar{display:flex;flex-direction:column;justify-content:center;overflow:hidden;color:#fff;text-align:center;white-space:nowrap;background-color:#0d6efd;transition:width 0.6s ease}
+		        .progress-gptranslate .progress-bar-striped,.progress-gptranslate-reading .progress-bar-striped{background-image:linear-gradient(45deg,rgba(255,255,255,0.15) 25%,transparent 25%,transparent 50%,rgba(255,255,255,0.15) 50%,rgba(255,255,255,0.15) 75%,transparent 75%,transparent);background-size:1rem 1rem}
+		        .progress-gptranslate .progress-bar-animated,.progress-gptranslate-reading .progress-bar-animated{animation:progress-bar-stripes-gptranslate 1s linear infinite}
+		        @keyframes progress-bar-stripes-gptranslate{0%{background-position-x:1rem}}
+		        .progress-gptranslate .btn-close,.progress-gptranslate-reading .btn-close{box-sizing:content-box;width:1em;height:1em;padding:0.25em 0.25em;color:#000;background:transparent url("data:image/svg+xml,%3csvg xmlns=\'http://www.w3.org/2000/svg\' viewBox=\'0 0 16 16\' fill=\'%23000\'%3e%3cpath d=\'M.293.293a1 1 0 011.414 0L8 6.586 14.293.293a1 1 0 111.414 1.414L9.414 8l6.293 6.293a1 1 0 01-1.414 1.414L8 9.414l-6.293 6.293a1 1 0 01-1.414-1.414L6.586 8 .293 1.707a1 1 0 010-1.414z\'/%3e%3c/svg%3e") center/1em auto no-repeat;border:0;border-radius:0.25rem;opacity:0.5;cursor:pointer}
+		        .progress-gptranslate .btn-close:hover,.progress-gptranslate-reading .btn-close:hover{color:#000;text-decoration:none;opacity:0.75}
+		        .progress-gptranslate .me-auto,.progress-gptranslate-reading .me-auto{margin-right:auto!important}
+		        .progress-gptranslate .text-muted,.progress-gptranslate-reading .text-muted{color:#6c757d!important}
+		        .progress-gptranslate .bg-primary,.progress-gptranslate-reading .bg-primary{background-color:#0d6efd!important}
+		        .progress-gptranslate .bg-secondary,.progress-gptranslate-reading .bg-secondary{background-color:#6c757d!important}
+		        .progress-gptranslate .bg-success,.progress-gptranslate-reading .bg-success{background-color:#198754!important}
+		        .progress-gptranslate .bg-danger,.progress-gptranslate-reading .bg-danger{background-color:#dc3545!important}
+		        .progress-gptranslate .bg-warning,.progress-gptranslate-reading .bg-warning{background-color:#ffc107!important;color:#000!important}
+		        .progress-gptranslate .bg-info,.progress-gptranslate-reading .bg-info{background-color:#0dcaf0!important;color:#000!important}
+		        .progress-gptranslate .bg-light,.progress-gptranslate-reading .bg-light{background-color:#f8f9fa!important;color:#000!important}
+		        .progress-gptranslate .bg-dark,.progress-gptranslate-reading .bg-dark{background-color:#212529!important}
+		    ');
+        	
+        	// Closer for the toast element
+        	wp_register_script('gptranslate-toast-dismiss', false, [], $this->version, true);
+        	wp_enqueue_script('gptranslate-toast-dismiss');
+        	wp_add_inline_script('gptranslate-toast-dismiss', '
+		        document.addEventListener("DOMContentLoaded", function() {
+		            document.addEventListener("click", function(e) {
+		                if (e.target.matches(".btn-close[data-bs-dismiss=\"toast\"]") ||
+		                    e.target.closest(".btn-close[data-bs-dismiss=\"toast\"]")) {
+		                    const btnClose = e.target.matches(".btn-close") ? e.target : e.target.closest(".btn-close");
+		                    const toast = btnClose.closest(".toast");
+		                    if (toast) {
+		                        toast.classList.remove("show");
+		                        const progressContainer = toast.closest(".progress-gptranslate, .progress-gptranslate-reading");
+		                        if (progressContainer) {
+		                            progressContainer.remove();
+		                        }
+		                    }
+		                }
+		            });
+		        });
+		    ');
         }
         
         // Registra un handle CSS vuoto se necessario

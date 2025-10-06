@@ -1,9 +1,9 @@
 === GPTranslate ===
 
 Tags: multilanguage, languages, indexing, seo, translations
-Tested up to: 6.8.1
+Tested up to: 6.8
 Requires PHP: 7.2
-Stable tag: 2.15
+Stable tag: 2.15.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -68,6 +68,9 @@ Extract and translate every piece of text on a page
 📌 Multilanguage URLs
 Handle multilanguage URLs, translate metadata and add canonical and hreflang alternate tags for each language to improve SEO
 
+📌 Crawler system™
+Automatically translate the whole website in every enabled language by scanning all pages
+
 📌 Attributes translation
 Also attributes of HTML tags like 'alt' for images, 'title', 'value' and 'placeholder' can be automatically translated for better SEO, accessibility and UX
 
@@ -82,9 +85,6 @@ Detects browser language or the Wordpress multilanguage for automatic translatio
 
 📌 Text Reader
 Read page text aloud for an immersive experience
-
-📌 Crawler system™
-Automatically translate the whole website in every enabled language by scanning all pages
 
 📌 XML Sitemap
 GPTranslate includes an XML sitemap generator for all translated URLs
@@ -140,6 +140,9 @@ Upload the GPTranslate plugin to your blog. Activate it, then configure settings
 
 
 == Changelog ==
+
+= 2.15.1 =
+* XML Sitemap Generator
 
 = 2.15 =
 * New crawler system to automatically pre-translate all pages of the website
