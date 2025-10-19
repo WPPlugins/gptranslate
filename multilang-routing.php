@@ -374,6 +374,20 @@ if (! is_admin ()) {
 
 		$output = 'lang="' . esc_attr ( $full_lang ) . '"';
 
+		// --- RTL support: set WP_Locale direction dynamically ---
+		global $wp_locale;
+		$rtl_languages = array("ar", "fa", "iw", "ps", "sd", "ur", "yi"); // Arabic, Hebrew, Persian, Urdu
+		if ( (int)$settings['auto_set_language_direction'] && in_array( $gpt_lang, $rtl_languages, true ) ) {
+			$wp_locale->text_direction = 'rtl';
+			// ensure HTML dir="rtl"
+			if ( strpos( $output, 'dir=' ) === false ) {
+				$output .= ' dir="rtl"';
+			} else {
+				$output = preg_replace( '/dir="ltr"/', 'dir="rtl"', $output );
+			}
+			return $output;
+		}
+		
 		return $output;
 	} );
 

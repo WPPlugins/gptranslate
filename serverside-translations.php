@@ -200,6 +200,51 @@ add_action ( 'template_redirect', function () {
 					}
 					return preg_replace ( '/\b' . $attr . '\s*=\s*["\'].*?["\']/', "$attr=$quote$value$quote", $matches [0] );
 				}, $html );
+				
+				// Check if also images 'src' are enabled to be translated
+				if (! empty ( $settings ['translate_srcimages'] )) {
+					$html = preg_replace_callback('/<img\b[^>]*\bsrc\s*=\s*(["\'])(.*?)\1[^>]*>/i', function ($matches) use ($altTranslations, $caseInsensitive, $matchQuotes) {
+						$originalTag = $matches[0];
+						$quote = $matches[1];
+						$srcValue = ltrim($matches[2], '/');
+						
+						if ($matchQuotes) {
+							$srcValue = str_ireplace('"', "'", $srcValue);
+						}
+						
+						$translatedSrcValue = null;
+						foreach ($altTranslations as $originalText => $translatedText) {
+							$originalText = ltrim($originalText, '/');
+							if ($caseInsensitive) {
+								if (strcasecmp(trim($originalText), $srcValue) === 0) {
+									$translatedSrcValue = $translatedText;
+									break;
+								}
+							} else {
+								if (trim($originalText) === $srcValue) {
+									$translatedSrcValue = $translatedText;
+									break;
+								}
+							}
+						}
+						
+						// If a translation was found, replace src and srcset
+						if ($translatedSrcValue !== null) {
+							// Replace the src attribute
+							$modifiedTag = preg_replace('/\bsrc\s*=\s*["\'].*?["\']/i', 'src=' . $quote . $translatedSrcValue . $quote, $originalTag);
+							
+							// Check if srcset exists and replace it with the translated src value
+							if (preg_match('/\bsrcset\s*=\s*(["\'])(.*?)\1/i', $modifiedTag, $srcsetMatch)) {
+								$srcsetQuote = $srcsetMatch[1];
+								$modifiedTag = preg_replace('/\bsrcset\s*=\s*["\'].*?["\']/i', 'srcset=' . $srcsetQuote . $translatedSrcValue . $srcsetQuote, $modifiedTag);
+							}
+							
+							return $modifiedTag;
+						}
+						
+						return $originalTag;
+					}, $html);
+				}
 			}
 
 			// Add skip marker
@@ -363,6 +408,48 @@ add_action ( 'template_redirect', function () {
 							}
 						}
 						$imgNode->setAttribute ( 'title', $titleText );
+					}
+					
+					// Check if also images 'src' are enabled to be translated
+					if (! empty ( $settings ['translate_srcimages'] )) {
+						$imgNodesSrc = $xpath->query ( '//img[@src]' );
+						foreach ( $imgNodesSrc as $imgNode ) {
+							$srcValue = ltrim ( $imgNode->getAttribute ( 'src' ), '/' );
+							
+							if ($matchQuotes) {
+								$srcValue = str_ireplace ( '"', "'", $srcValue );
+							}
+							
+							$translatedSrcValue = null;
+							foreach ( $altTranslationsArray as $originalText => $translatedText ) {
+								$originalText = normalizeText($originalText);
+								$srcValue = normalizeText($srcValue);
+								
+								$originalText = ltrim ( $originalText, '/' );
+								if ($caseInsensitive) {
+									if (strcasecmp ( trim ( $originalText ), $srcValue ) === 0) {
+										$translatedSrcValue = $translatedText;
+										break;
+									}
+								} else {
+									if (trim ( $originalText ) === $srcValue) {
+										$translatedSrcValue = $translatedText;
+										break;
+									}
+								}
+							}
+							
+							// If a translation was found, replace src and srcset
+							if ($translatedSrcValue !== null) {
+								// Replace the src attribute
+								$imgNode->setAttribute ( 'src', $translatedSrcValue );
+								
+								// Check if srcset exists and replace it with the translated src value
+								if ($imgNode->hasAttribute ( 'srcset' )) {
+									$imgNode->setAttribute ( 'srcset', $translatedSrcValue );
+								}
+							}
+						}
 					}
 				}
 				
@@ -540,6 +627,47 @@ add_action ( 'template_redirect', function () {
 							}
 						}
 						$imgNode->title = $titleText;
+					}
+					
+					// Check if also images 'src' are enabled to be translated
+					if (! empty($settings['translate_srcimages'])) {
+						foreach ($htmlObj->find('img[src]') as $imgNode) {
+							$srcValue = ltrim($imgNode->src, '/');
+							
+							if ($matchQuotes) {
+								$srcValue = str_ireplace('"', "'", $srcValue);
+							}
+							
+							$translatedSrcValue = null;
+							foreach ($altTranslationsArray as $originalText => $translatedText) {
+								$originalText = normalizeText($originalText);
+								$srcValue = normalizeText($srcValue);
+								
+								$originalText = ltrim($originalText, '/');
+								if ($caseInsensitive) {
+									if (strcasecmp(trim($originalText), $srcValue) === 0) {
+										$translatedSrcValue = $translatedText;
+										break;
+									}
+								} else {
+									if (trim($originalText) === $srcValue) {
+										$translatedSrcValue = $translatedText;
+										break;
+									}
+								}
+							}
+							
+							// If a translation was found, replace src and srcset
+							if ($translatedSrcValue !== null) {
+								// Replace the src attribute
+								$imgNode->src = $translatedSrcValue;
+								
+								// Check if srcset exists and replace it with the translated src value
+								if (isset($imgNode->srcset)) {
+									$imgNode->srcset = $translatedSrcValue;
+								}
+							}
+						}
 					}
 				}
 				

@@ -7,7 +7,7 @@
     padding: 0;
     font-size: 13px;
     z-index: 9998;
-    border: 1px solid #428bca;
+    border: 1px solid #c3c4c7;
     max-width: unset;
     min-width: unset;
     border-radius: 5px;
@@ -332,8 +332,10 @@ div.flexbox-container-analysis {
 
 #crawler_dialog.card div.card-header {
 	color: #ffffff;
-    background-color: #428bca;
-    border-color: #428bca;
+	background-color: #2271b1;
+	border-color: #2271b1;
+	border-top-right-radius: 5px;
+	border-top-left-radius: 5px;
 }
 
 #crawler_dialog.card div.card-block {

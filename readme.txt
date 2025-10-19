@@ -3,7 +3,7 @@
 Tags: multilanguage, languages, indexing, seo, translations
 Tested up to: 6.8
 Requires PHP: 7.2
-Stable tag: 2.15.1
+Stable tag: 2.16.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -34,11 +34,11 @@ Cost-Effective: Translate for free or save AI credits by storing translations in
 Multilingual Mastery: Supports over 100 languages and even reads the page text aloud!
 Supports all plugins, themes and page builders including WooCommerce, Elementor, Divi, etc
 
-🚀 [Try the demo site](https://gptranslate.storejextensions.org) install the FREE version or download the [unlimited FULL version](https://storejextensions.org/extensions/gptranslate.html) 🚀
+🚀 [Try GPTranslate](https://gptranslate.storejextensions.org) and install the FREE version or download the [unlimited FULL version](https://storejextensions.org/index.php?option=com_easycommerce&action=addtocart&idProdotto=230&edtprodcode=gptranslate&edtshorttext=GPTranslate&edtqty=1&edtoption=dcaf021c0be977d2ab57c0d9b66aa765&Itemid=103) 🚀
  
-Watch the GPTranslate video now: [youtube https://youtu.be/xZYIxOEmOuM]
+Featured by [WPTuts!](https://wptuts.co.uk/best-wordpress-translation-plugin-gpt-powered-gptranslate-deep-dive/) Watch the GPTranslate video: [youtube https://youtu.be/Qf9u_64nRvY]
 
-[View comparison table](https://storejextensions.org/images/gptranslate-infographic.png)
+[Features comparison table](https://storejextensions.org/images/gptranslate-infographic.png) | [Pricing comparison table](https://storejextensions.org/images/gptranslate-pricing.png)
 
 = GPTranslate features =
 
@@ -60,7 +60,7 @@ Free to use
 Save translations to optimize costs and refine text as needed
 
 📌 Manage Translations
-Easily add, delete, and edit each translated piece of text
+Easily add, delete, and edit each translated piece of text, and also to set different images for each language version
 
 📌 Text Analysis
 Extract and translate every piece of text on a page
@@ -116,12 +116,12 @@ The FREE version of GPTranslate is limited to the FREE quota usage:
 - ✅ Reading aloud up to **100 words per page**
 - ✅ Crawling up to **10 pages**
 
-Upgrade to the [FULL](https://storejextensions.org/extensions/gptranslate.html) version to remove limits and unlock all premium features, extended integrations, and professional support.
+Upgrade to the [FULL](https://storejextensions.org/index.php?option=com_easycommerce&action=addtocart&idProdotto=230&edtprodcode=gptranslate&edtshorttext=GPTranslate&edtqty=1&edtoption=dcaf021c0be977d2ab57c0d9b66aa765&Itemid=103) version to remove limits and unlock all premium features, extended integrations, and professional support.
 
 
 = Documentation =
 
-Download and read the [PDF documentation]( https://storejextensions.org/gptranslate_documentation_wordpress.html ) or visit our [FAQ page]( https://storejextensions.org/faq/gptranslate-faq-common-questions-to-the-usage-of-multilanguage-for-joomla.html) on the main plugin site for more information on how the plugin works and how to configure it. If you have a [license](https://storejextensions.org/extensions/gptranslate.html) for the full version you can contact us for on site support at gptranslate@storejextensions.org 
+Download and read the [PDF documentation]( https://storejextensions.org/gptranslate_documentation_wordpress.html ) or visit our [FAQ page]( https://storejextensions.org/faq/gptranslate-faq-common-questions-to-the-usage-of-multilanguage-for-joomla.html) on the main plugin site for more information on how the plugin works and how to configure it. If you have a [license](https://storejextensions.org/index.php?option=com_easycommerce&action=addtocart&idProdotto=230&edtprodcode=gptranslate&edtshorttext=GPTranslate&edtqty=1&edtoption=dcaf021c0be977d2ab57c0d9b66aa765&Itemid=103) for the full version you can contact us for on site support at gptranslate@storejextensions.org 
 
 
 
@@ -140,6 +140,20 @@ Upload the GPTranslate plugin to your blog. Activate it, then configure settings
 
 
 == Changelog ==
+
+= 2.16.1 =
+* Added RTL support for theme CSS file
+* Added alt flag for Irish English
+* New switchers and improved GUI
+* Bugs fix
+
+= 2.16 =
+* New option to translate images
+* Update to inline absolute rendering
+* Alt flag for Chinese Traditional zh-TW
+* New system to retranslate a page for dynamically added contents
+* New dynamic selectors for languages and alt flags
+* Core styling without Bootstrap dependencies
 
 = 2.15.1 =
 * XML Sitemap Generator
