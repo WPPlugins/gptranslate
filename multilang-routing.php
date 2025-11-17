@@ -122,7 +122,8 @@ if (! is_admin ()) {
 			'XH',
 			'YI',
 			'YO',
-			'ZU'
+			'ZU',
+			'ZT'
 	] );
 
 	/**
@@ -283,6 +284,7 @@ if (! is_admin ()) {
 				'ceb' => 'ceb-PH',
 				'ny' => 'ny-MW',
 				'zh' => 'zh-CN',
+				'zt' => 'zh-TW',
 				'co' => 'co-FR',
 				'hr' => 'hr-HR',
 				'cs' => 'cs-CZ',

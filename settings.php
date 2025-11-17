@@ -131,6 +131,7 @@ echo '<div class="notice notice-warning is-dismissible"><p>⚠️ GPTranslate ru
 				  <option value='ceb'<?php selected($options["language"] ?? "en" ? : "en", "ceb"); ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_LANGUAGE_NAME_CEB')); ?></option>
 				  <option value='ny'<?php selected($options["language"] ?? "en" ? : "en", "ny"); ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_LANGUAGE_NAME_NY')); ?></option>
 				  <option value='zh'<?php selected($options["language"] ?? "en" ? : "en", "zh"); ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_LANGUAGE_NAME_ZH')); ?></option>
+				  <option value='zt'<?php selected($options["language"] ?? "en" ? : "en", "zt"); ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_LANGUAGE_NAME_ZT')); ?></option>
 				  <option value='co'<?php selected($options["language"] ?? "en" ? : "en", "co"); ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_LANGUAGE_NAME_CO')); ?></option>
 				  <option value='hr'<?php selected($options["language"] ?? "en" ? : "en", "hr"); ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_LANGUAGE_NAME_HR')); ?></option>
 				  <option value='cs'<?php selected($options["language"] ?? "en" ? : "en", "cs"); ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_LANGUAGE_NAME_CS')); ?></option>
@@ -246,6 +247,7 @@ echo '<div class="notice notice-warning is-dismissible"><p>⚠️ GPTranslate ru
                   <option value='ceb'<?php echo esc_attr(check_selected("ceb", $languages_array)); ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_LANGUAGE_NAME_CEB')); ?></option>
                   <option value='ny'<?php echo esc_attr(check_selected("ny", $languages_array)); ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_LANGUAGE_NAME_NY')); ?></option>
                   <option value='zh'<?php echo esc_attr(check_selected("zh", $languages_array)); ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_LANGUAGE_NAME_ZH')); ?></option>
+                  <option value='zt'<?php echo esc_attr(check_selected("zt", $languages_array)); ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_LANGUAGE_NAME_ZT')); ?></option>
                   <option value='co'<?php echo esc_attr(check_selected("co", $languages_array)); ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_LANGUAGE_NAME_CO')); ?></option>
                   <option value='hr'<?php echo esc_attr(check_selected("hr", $languages_array)); ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_LANGUAGE_NAME_HR')); ?></option>
                   <option value='cs'<?php echo esc_attr(check_selected("cs", $languages_array)); ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_LANGUAGE_NAME_CS')); ?></option>
@@ -431,6 +433,7 @@ echo '<div class="notice notice-warning is-dismissible"><p>⚠️ GPTranslate ru
                   <option value='colombia'<?php echo esc_attr(check_selected("colombia", $altflags_array));?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_ALT_FLAG_COLOMBIA')); ?></option>
                   <option value='quebec'<?php echo esc_attr(check_selected("quebec", $altflags_array));?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_ALT_FLAG_QUEBEC')); ?></option>
                   <option value='taiwan'<?php echo esc_attr(check_selected("taiwan", $altflags_array));?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_ALT_FLAG_TAIWAN')); ?></option>
+                  <option value='hongkong'<?php echo esc_attr(check_selected("hongkong", $altflags_array));?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_ALT_FLAG_HONGKONG')); ?></option>
                </select>
                <p class='description'><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_ALT_FLAGS_DESC')); ?></p>
             </td>
@@ -769,6 +772,14 @@ echo '<div class="notice notice-warning is-dismissible"><p>⚠️ GPTranslate ru
                   id='crawler_exclusions' class='large-text' rows='5'><?php echo esc_textarea($options["crawler_exclusions"] ?? ""); ?></textarea>
                <p class='description'><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_CRAWLER_EXCLUSIONS_DESC')); ?></p>
             </td>
+         </tr>
+		 <tr>
+            <th scope='row'><label for='page_exclusions'><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_PAGE_EXCLUSIONS')); ?></label></th>
+            <td>
+               <textarea name="gptranslate_options[page_exclusions]"
+                  id='page_exclusions' class='large-text' rows='5'><?php echo esc_textarea($options["page_exclusions"] ?? ""); ?></textarea>
+               <p class='description'><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_PAGE_EXCLUSIONS_DESC')); ?></p>
+            </td>
          </tr> 
          <tr>
             <th scope='row'><label for='chatgpt_gtranslate_request_delay'><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_REQUEST_DELAY')); ?></label></th>
@@ -914,6 +925,123 @@ echo '<div class="notice notice-warning is-dismissible"><p>⚠️ GPTranslate ru
             <td>
                <input type='text' name="gptranslate_options[css_selector_realtime_translations_retrigger]" id='css_selector_realtime_translations_retrigger' value='<?php echo esc_attr($options["css_selector_realtime_translations_retrigger"] ?? ""); ?>' class='large-text regular-text' />
                <p class='description'><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_CSS_SELECTOR_REALTIME_TRANSLATIONS_RETRIGGER_DESC')); ?></p>
+            </td>
+         </tr>
+         <tr>
+            <th scope='row'><label for='realtime_translations_retrigger_events'><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_REALTIME_TRANSLATIONS_RETRIGGER_EVENTS')); ?></label></th>
+            <td>
+            	<?php 
+            	// Convert the string to an array
+            	$retrigger_events = $options['realtime_translations_retrigger_events'] ?? ['click'];
+            	?>
+               <select name="gptranslate_options[realtime_translations_retrigger_events][]" multiple size="20" id='realtime_translations_retrigger_events' class="select2-dropdown">
+                  <option value='click'<?php echo esc_attr(check_selected("click", $retrigger_events)); ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_REALTIME_TRANSLATIONS_RETRIGGER_EVENTS_CLICK')); ?></option>
+                  <option value='change'<?php echo esc_attr(check_selected("change", $retrigger_events)); ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_REALTIME_TRANSLATIONS_RETRIGGER_EVENTS_CHANGE')); ?></option>
+                  <option value='mutation'<?php echo esc_attr(check_selected("mutation", $retrigger_events)); ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_REALTIME_TRANSLATIONS_RETRIGGER_EVENTS_MUTATION')); ?></option>
+			   </select>
+			    <p class='description'><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_REALTIME_TRANSLATIONS_RETRIGGER_EVENTS_DESC')); ?></p>
+			</td>
+		 </tr>
+		 <tr>
+            <th scope='row'><label for='realtime_translations_retrigger_events_delay'><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_REALTIME_TRANSLATIONS_RETRIGGER_EVENTS_DELAY')); ?></label></th>
+            <td>
+               <select name="gptranslate_options[realtime_translations_retrigger_events_delay]"
+                  id='realtime_translations_retrigger_events_delay'>
+                  <option value='0'<?php
+                     selected($options["realtime_translations_retrigger_events_delay"] ?? "200", "0");
+                     ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_INITIAL_TRANSLATION_DELAY_NONE')); ?></option>
+                  <option value='10'<?php
+                     selected($options["realtime_translations_retrigger_events_delay"] ?? "200", "10");
+                     ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_INITIAL_TRANSLATION_DELAY_10')); ?></option>
+                  <option value='25'<?php
+                     selected($options["realtime_translations_retrigger_events_delay"] ?? "200", "25");
+                     ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_INITIAL_TRANSLATION_DELAY_25')); ?></option>
+                  <option value='50'<?php
+                     selected($options["realtime_translations_retrigger_events_delay"] ?? "200", "50");
+                     ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_INITIAL_TRANSLATION_DELAY_50')); ?></option>
+                  <option value='75'<?php
+                     selected($options["realtime_translations_retrigger_events_delay"] ?? "200", "75");
+                     ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_INITIAL_TRANSLATION_DELAY_75')); ?></option>
+                  <option value='100'<?php
+                     selected($options["realtime_translations_retrigger_events_delay"] ?? "200", "100");
+                     ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_INITIAL_TRANSLATION_DELAY_100')); ?></option>
+                  <option value='200'<?php
+                     selected($options["realtime_translations_retrigger_events_delay"] ?? "200", "200");
+                     ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_INITIAL_TRANSLATION_DELAY_200')); ?></option>
+                  <option value='300'<?php
+                     selected($options["realtime_translations_retrigger_events_delay"] ?? "200", "300");
+                     ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_INITIAL_TRANSLATION_DELAY_300')); ?></option>
+                  <option value='400'<?php
+                     selected($options["realtime_translations_retrigger_events_delay"] ?? "200", "400");
+                     ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_INITIAL_TRANSLATION_DELAY_400')); ?></option>
+                  <option value='500'<?php
+                     selected($options["realtime_translations_retrigger_events_delay"] ?? "200", "500");
+                     ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_INITIAL_TRANSLATION_DELAY_500')); ?></option>
+                  <option value='600'<?php
+                     selected($options["realtime_translations_retrigger_events_delay"] ?? "200", "600");
+                     ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_INITIAL_TRANSLATION_DELAY_600')); ?></option>
+                  <option value='700'<?php
+                     selected($options["realtime_translations_retrigger_events_delay"] ?? "200", "700");
+                     ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_INITIAL_TRANSLATION_DELAY_700')); ?></option>
+                  <option value='800'<?php
+                     selected($options["realtime_translations_retrigger_events_delay"] ?? "200", "800");
+                     ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_INITIAL_TRANSLATION_DELAY_800')); ?></option>
+                  <option value='900'<?php
+                     selected($options["realtime_translations_retrigger_events_delay"] ?? "200", "900");
+                     ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_INITIAL_TRANSLATION_DELAY_900')); ?></option>
+                  <option value='1000'<?php
+                     selected($options["realtime_translations_retrigger_events_delay"] ?? "200", "1000");
+                     ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_INITIAL_TRANSLATION_DELAY_1000')); ?></option>
+                  <option value='1100'<?php
+                     selected($options["realtime_translations_retrigger_events_delay"] ?? "200", "1100");
+                     ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_INITIAL_TRANSLATION_DELAY_1100')); ?></option>
+                  <option value='1200'<?php
+                     selected($options["realtime_translations_retrigger_events_delay"] ?? "200", "1200");
+                     ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_INITIAL_TRANSLATION_DELAY_1200')); ?></option>
+                  <option value='1300'<?php
+                     selected($options["realtime_translations_retrigger_events_delay"] ?? "200", "1300");
+                     ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_INITIAL_TRANSLATION_DELAY_1300')); ?></option>
+                  <option value='1400'<?php
+                     selected($options["realtime_translations_retrigger_events_delay"] ?? "200", "1400");
+                     ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_INITIAL_TRANSLATION_DELAY_1400')); ?></option>
+                  <option value='1500'<?php
+                     selected($options["realtime_translations_retrigger_events_delay"] ?? "200", "1500");
+                     ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_INITIAL_TRANSLATION_DELAY_1500')); ?></option>
+                  <option value='1600'<?php
+                     selected($options["realtime_translations_retrigger_events_delay"] ?? "200", "1600");
+                     ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_INITIAL_TRANSLATION_DELAY_1600')); ?></option>
+                  <option value='1700'<?php
+                     selected($options["realtime_translations_retrigger_events_delay"] ?? "200", "1700");
+                     ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_INITIAL_TRANSLATION_DELAY_1700')); ?></option>
+                  <option value='1800'<?php
+                     selected($options["realtime_translations_retrigger_events_delay"] ?? "200", "1800");
+                     ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_INITIAL_TRANSLATION_DELAY_1800')); ?></option>
+                  <option value='1900'<?php
+                     selected($options["realtime_translations_retrigger_events_delay"] ?? "200", "1900");
+                     ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_INITIAL_TRANSLATION_DELAY_1900')); ?></option>
+                  <option value='2000'<?php
+                     selected($options["realtime_translations_retrigger_events_delay"] ?? "200", "2000");
+                     ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_INITIAL_TRANSLATION_DELAY_2000')); ?></option>
+                  <option value='2500'<?php
+                     selected($options["realtime_translations_retrigger_events_delay"] ?? "200", "2500");
+                     ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_INITIAL_TRANSLATION_DELAY_2500')); ?></option>
+                  <option value='3000'<?php
+                     selected($options["realtime_translations_retrigger_events_delay"] ?? "200", "3000");
+                     ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_INITIAL_TRANSLATION_DELAY_3000')); ?></option>
+                  <option value='3500'<?php
+                     selected($options["realtime_translations_retrigger_events_delay"] ?? "200", "3500");
+                     ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_INITIAL_TRANSLATION_DELAY_3500')); ?></option>
+                  <option value='4000'<?php
+                     selected($options["realtime_translations_retrigger_events_delay"] ?? "200", "4000");
+                     ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_INITIAL_TRANSLATION_DELAY_4000')); ?></option>
+                  <option value='4500'<?php
+                     selected($options["realtime_translations_retrigger_events_delay"] ?? "200", "4500");
+                     ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_INITIAL_TRANSLATION_DELAY_4500')); ?></option>
+                  <option value='5000'<?php
+                     selected($options["realtime_translations_retrigger_events_delay"] ?? "200", "5000");
+                     ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_INITIAL_TRANSLATION_DELAY_5000')); ?></option>
+               </select>
+               <p class='description'><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_REALTIME_TRANSLATIONS_RETRIGGER_EVENTS_DELAY_DESC')); ?></p>
             </td>
          </tr>
          <tr>

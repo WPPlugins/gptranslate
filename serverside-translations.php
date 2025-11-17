@@ -33,15 +33,15 @@ add_action ( 'template_redirect', function () {
 
 		$originalLang = $settings ['language'] ?? '';
 
-		if (empty ( $originalLang ) || $originalLang === $translatedLang)
-			return $html;
-
 		if (! defined ( 'GPTRANSLATE_CURRENT_LANG' )) {
 			return $html;
 		}
 
 		$translatedLang = GPTRANSLATE_CURRENT_LANG;
 		
+		if (empty ( $originalLang ) || $originalLang === $translatedLang)
+			return $html;
+
 		// Exceptions and management for subfolder installations
 		if($settings['subfolder_installation']) {
 			// Explode URI into parts
