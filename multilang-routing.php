@@ -200,6 +200,7 @@ if (! is_admin ()) {
 		// Remove subfolder prefix again from final path
 		if ($subfolder && !empty($homePath) && strpos($originalPath, $homePath) === 0) {
 			$originalPath = substr($originalPath, strlen($homePath));
+			define('GPTRANSLATE_SUBFOLDER_REPLACED', true);
 		}
 		
 		// Clean path
@@ -220,8 +221,8 @@ if (! is_admin ()) {
 		$pattern = '#^/(' . implode ( '|', array_map ( 'preg_quote', $gpt_supported_languages ) ) . ')(/.*)?$#i';
 
 		// Optional: remove subfolder if set
-		$subfolder_prefix = ''; // To hold subfolder if any
-		if ($settings['subfolder_installation']) {
+		$subfolder_prefix = ''; // To hold subfolder if any, avoid double removal
+		if ($settings['subfolder_installation'] && !defined('GPTRANSLATE_SUBFOLDER_REPLACED')) {
 			$uri_parts = explode('/', ltrim($uri, '/'));
 			
 			// Remove the first part (subfolder name)
@@ -232,7 +233,7 @@ if (! is_admin ()) {
 		} else {
 			$uri_to_match = $uri;
 		}
-		
+
 		if (preg_match ( $pattern, $uri_to_match, $matches )) {
 			$lang = strtolower ( $matches [1] );
 			$new_uri = isset ( $matches [2] ) ? $matches [2] : '/';
