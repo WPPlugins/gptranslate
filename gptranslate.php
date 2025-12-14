@@ -4,7 +4,7 @@
  Plugin URI: https://gptranslate.storejextensions.org/
  Description: GPTranslate for Wordpress is the revolutionary multilanguage solution to automatically translate your Wordpress website thanks to the power of Artificial Intelligence like ChatGPT, Deepseek, Gemini and more. ⚠️GPTranslate FREE Mode active
  Author: JExtensions Store
- Version: 2.17
+ Version: 2.18
  Author URI: https://storejextensions.org
  License: GPLv2 or later
  License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -21,7 +21,7 @@ class GPTranslate {
     	return selected($current, $value, false);
     }
     
-    public static $pluginVersion = '2.17';
+    public static $pluginVersion = '2.18';
     
 	/**
 	 * Class constructor and settings inizializer with register_setting
@@ -32,7 +32,7 @@ class GPTranslate {
 		global $wpdb;
 		$this->table_name = $wpdb->prefix . 'gptranslate';
 
-		$this->version = '2.17';
+		$this->version = '2.18';
 		
 		$settings = get_option ( 'gptranslate_options', [ ] );
 		
@@ -284,7 +284,8 @@ class GPTranslate {
         		'serverside_translations_method' => 'regex',
         		'serverside_translations_caseinsensitive' => '1',
         		'serverside_translations_matchquotes' => '1',
-        		'serverside_translations_urldecode' => '0',
+        		'serverside_translations_urldecode' => '1',
+        		'serverside_translations_language_switching_mode' => 'url',
         		'serverside_translations_ignore_querystring' => '0',
         		'serverside_translations_urlencode_space' => '0',
         		'css_selector_serverside_leafnodes_excluded' => '',
@@ -329,7 +330,7 @@ class GPTranslate {
         		'alt_flags' => [],
         		'languages' => ['en', 'es', 'de', 'it', 'fr'],
         		'enable_reader' => '0',
-        		'responsivevoice_apikey' => 'WLXcRhDN',
+        		'responsivevoice_apikey' => 'kWyXm5dC',
         		'responsivevoice_language_gender' => 'auto',
         		'responsivevoice_volume_tts' => '100',
         		'responsivevoice_voice_speed' => 'normal',
@@ -1223,6 +1224,9 @@ class GPTranslate {
 		if(!isset ( $settings ['css_selector_realtime_translations_retrigger'] )) {
 			$settings ['css_selector_realtime_translations_retrigger'] = '';
 		}
+		if(!isset($settings ['serverside_translations_language_switching_mode'])) {
+			$settings ['serverside_translations_language_switching_mode'] = 'url';
+		}
 		
 		wp_register_script('gptranslate-main-inline', '', [], $this->version, true);
 		wp_enqueue_script('gptranslate-main-inline');
@@ -1252,6 +1256,7 @@ class GPTranslate {
 						 var gptRewriteLanguageAliasOriginalLanguage = ' . (int)$settings['rewrite_language_alias_original_language'] . ';
 					     var gptAutoSetLanguageDirection = ' . (int)$settings['auto_set_language_direction'] . ';
 					     var gptServersideTranslations = ' . (int)$settings['serverside_translations'] . ';
+						 var gptServersideTranslationsLanguageSwitchingMode = "' . $settings ['serverside_translations_language_switching_mode'] . '";
 					     var gptRewritePageLinks = ' . (int)$settings['rewrite_page_links'] . ';
 					     var gptTranslateMetadata = ' . (int)$settings['translate_metadata'] . ';
 					     var gptTranslatePlaceholders = ' . (int)$settings['translate_placeholders'] . ';

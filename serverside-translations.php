@@ -246,6 +246,36 @@ add_action ( 'template_redirect', function () {
 					}, $html);
 				}
 			}
+			
+			// Translate <meta name="description" content="...">
+			$html = preg_replace_callback(
+				'/<meta\s+name=["\']description["\']\s+content=["\'](.*?)["\'][^>]*>/i',
+				function ($matches) use ($altTranslations, $caseInsensitive, $matchQuotes) {
+					$originalTag = $matches[0];
+					$contentValue = $matches[1];
+					
+					if ($matchQuotes) {
+						$contentValue = str_ireplace('"', "'", $contentValue);
+					}
+					
+					foreach ($altTranslations as $originalText => $translatedText) {
+						$prev = $contentValue;
+						if ($caseInsensitive) {
+							$contentValue = str_ireplace(trim($originalText), $translatedText, $contentValue);
+						} else {
+							$contentValue = str_replace(trim($originalText), $translatedText, $contentValue);
+						}
+						if ($contentValue !== $prev) break;
+					}
+					
+					return preg_replace(
+						'/content=["\'].*?["\']/i',
+						'content="' . $contentValue . '"',
+						$originalTag
+					);
+				},
+				$html
+			);
 
 			// Add skip marker
 			$html = preg_replace ( '/<body/i', '<body data-gptranslateskip="1" data-gptranslateoriginalalias="' . $row['pagelink'] . '"', $html, 1 );
@@ -451,6 +481,28 @@ add_action ( 'template_redirect', function () {
 							}
 						}
 					}
+				}
+				
+				// Translate <meta name="description">
+				$metaDescriptions = $xpath->query('//meta[@name="description"]');
+				foreach ($metaDescriptions as $meta) {
+					$contentValue = $meta->getAttribute('content');
+					
+					if ($matchQuotes) {
+						$contentValue = str_ireplace('"', "'", $contentValue);
+					}
+					
+					foreach ($altTranslationsArray as $originalText => $translatedText) {
+						$prev = $contentValue;
+						if ($caseInsensitive) {
+							$contentValue = str_ireplace(trim($originalText), $translatedText, $contentValue);
+						} else {
+							$contentValue = str_replace(trim($originalText), $translatedText, $contentValue);
+						}
+						if ($contentValue !== $prev) break;
+					}
+					
+					$meta->setAttribute('content', $contentValue);
 				}
 				
 				// Optionally, add an attribute to the <body> tag to signal that translations were applied.
@@ -669,6 +721,27 @@ add_action ( 'template_redirect', function () {
 							}
 						}
 					}
+				}
+				
+				// Translate <meta name="description">
+				foreach ($htmlObj->find('meta[name=description]') as $metaNode) {
+					$contentValue = $metaNode->content;
+					
+					if ($matchQuotes) {
+						$contentValue = str_ireplace('"', "'", $contentValue);
+					}
+					
+					foreach ($altTranslationsArray as $originalText => $translatedText) {
+						$prev = $contentValue;
+						if ($caseInsensitive) {
+							$contentValue = str_ireplace(trim($originalText), $translatedText, $contentValue);
+						} else {
+							$contentValue = str_replace(trim($originalText), $translatedText, $contentValue);
+						}
+						if ($contentValue !== $prev) break;
+					}
+					
+					$metaNode->content = $contentValue;
 				}
 				
 				if ($bodyElement = $htmlObj->find('body', 0)) {

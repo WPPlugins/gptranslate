@@ -3,7 +3,7 @@
 Tags: multilanguage, languages, indexing, ai, translations
 Tested up to: 6.9
 Requires PHP: 7.2
-Stable tag: 2.17
+Stable tag: 2.18
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -241,6 +241,11 @@ Yes. GPTranslate does not use cookies and is fully GDPR-compliant.
 
 
 == Changelog ==
+
+= 2.18 =
+* Improved new system to switch to another language from a server side translation page 
+* Improved system to retranslate a page for dynamically added contents with infinite scroll
+* Server side translation for meta description
 
 = 2.17 =
 * Added support for ChatGPT 5.1 models
