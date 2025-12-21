@@ -3,7 +3,7 @@
 Tags: multilanguage, languages, indexing, ai, translations
 Tested up to: 6.9
 Requires PHP: 7.2
-Stable tag: 2.18
+Stable tag: 2.18.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -128,7 +128,7 @@ GPTranslate is cookie-free and compliant with privacy laws and GDPR, so there is
 
 The FREE version of GPTranslate is limited to the FREE quota usage:
 
-- ✅ Automatically Translating up to **500 words per page with AI**
+- ✅ Automatically Translating up to **2500 words per page with AI**
 - ✅ Reading aloud up to **100 words per page**
 - ✅ Crawling up to **10 pages**
 
@@ -231,16 +231,21 @@ Yes. GPTranslate does not use cookies and is fully GDPR-compliant.
 
 == Screenshots ==
 
-1. The admin interface where you manage the list of translations.
-2. Settings for languages.
-3. Settings for AI integration.
-4. The admin interface for editing translations.
-5. Comparison table
-6. AI Agent Crawler
-7. Pricing comparison
+1. WPTuts featured video
+2. The admin interface where you manage the list of translations.
+3. Settings for languages.
+4. Settings for AI integration.
+5. The admin interface for editing translations.
+6. Comparison table
+7. AI Agent Crawler
+8. Pricing comparison
 
 
 == Changelog ==
+
+= 2.18.1 =
+* Update for DeepSeek API integration
+* New option to manage server side translation switching between languages
 
 = 2.18 =
 * Improved new system to switch to another language from a server side translation page 

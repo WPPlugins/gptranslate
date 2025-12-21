@@ -327,6 +327,45 @@ button.group-sync span.icon-refresh.icon-working {
 	color: #FFFFFF;
 }
 
+/* Zero state */
+.gptranslate-zero-state {
+	max-width: 720px;
+	margin: 80px auto;
+	padding: 40px;
+	background: #ffffff;
+	border-radius: 8px;
+	border: 1px solid #e5e5e5;
+	text-align: center;
+}
+
+.gptranslate-zero-title {
+	font-size: 24px;
+	font-weight: 600;
+	margin-bottom: 10px;
+}
+
+.gptranslate-zero-icon {
+	margin-bottom: 20px;
+	opacity: 0.9;
+}
+
+.gptranslate-zero-desc {
+	font-size: 15px;
+	color: #555;
+	margin-bottom: 30px;
+}
+
+.gptranslate-zero-hint {
+	margin-top: 20px;
+	font-size: 13px;
+	color: #777;
+}
+
+#gptranslate-start-crawler span.dashicons-before::before {
+	vertical-align: middle;
+	margin-right: 10px;
+}
+
 /* Textarea */
 .translation-row textarea {
 	width: 198px;
