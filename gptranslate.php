@@ -4,7 +4,7 @@
  Plugin URI: https://gptranslate.storejextensions.org/
  Description: GPTranslate for Wordpress is the revolutionary multilanguage solution to automatically translate your Wordpress website thanks to the power of Artificial Intelligence like ChatGPT, Deepseek, Gemini and more. ⚠️GPTranslate FREE Mode active
  Author: JExtensions Store
- Version: 2.18.1
+ Version: 2.18.2
  Author URI: https://storejextensions.org
  License: GPLv2 or later
  License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -21,7 +21,7 @@ class GPTranslate {
     	return selected($current, $value, false);
     }
     
-    public static $pluginVersion = '2.18.1';
+    public static $pluginVersion = '2.18.2';
     
 	/**
 	 * Class constructor and settings inizializer with register_setting
@@ -32,7 +32,7 @@ class GPTranslate {
 		global $wpdb;
 		$this->table_name = $wpdb->prefix . 'gptranslate';
 
-		$this->version = '2.18.1';
+		$this->version = '2.18.2';
 		
 		$settings = get_option ( 'gptranslate_options', [ ] );
 		
@@ -1355,7 +1355,7 @@ class GPTranslate {
 				  "enable_dropdown": ' . (int)$settings['enable_dropdown'] . ',
 				  "equal_widths": ' . (int)$settings['equal_widths'] . ',
 				  "reader_button_position": "' . $settings['reader_button_position'] . '",
-				  "custom_css": "' . $settings['custom_css'] . '",
+				  "custom_css": "' . addslashes(preg_replace('/\s+/', ' ', str_replace(["\r", "\n"], ' ', (string) $settings['custom_css']))) . '",
 				  "alt_flags": ' . json_encode($alt_flags). ',
 				  "realtime_translations_retrigger_events": ' . json_encode($settings['realtime_translations_retrigger_events']) . ',
 				  "realtime_translations_retrigger_events_delay": ' . (int)$settings['realtime_translations_retrigger_events_delay'] . ',

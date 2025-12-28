@@ -3,7 +3,7 @@
 Tags: multilanguage, languages, indexing, ai, translations
 Tested up to: 6.9
 Requires PHP: 7.2
-Stable tag: 2.18.1
+Stable tag: 2.18.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -242,6 +242,10 @@ Yes. GPTranslate does not use cookies and is fully GDPR-compliant.
 
 
 == Changelog ==
+
+= 2.18.2 =
+* Added support for multiline custom CSS
+* Bug fixes for chinese flags over CDN
 
 = 2.18.1 =
 * Update for DeepSeek API integration
