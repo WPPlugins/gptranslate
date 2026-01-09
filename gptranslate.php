@@ -4,7 +4,7 @@
  Plugin URI: https://gptranslate.storejextensions.org/
  Description: GPTranslate for Wordpress is the revolutionary multilanguage solution to automatically translate your Wordpress website thanks to the power of Artificial Intelligence like ChatGPT, Deepseek, Gemini and more. ⚠️GPTranslate FREE Mode active
  Author: JExtensions Store
- Version: 2.18.2
+ Version: 2.19
  Author URI: https://storejextensions.org
  License: GPLv2 or later
  License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -21,7 +21,7 @@ class GPTranslate {
     	return selected($current, $value, false);
     }
     
-    public static $pluginVersion = '2.18.2';
+    public static $pluginVersion = '2.19';
     
 	/**
 	 * Class constructor and settings inizializer with register_setting
@@ -32,27 +32,70 @@ class GPTranslate {
 		global $wpdb;
 		$this->table_name = $wpdb->prefix . 'gptranslate';
 
-		$this->version = '2.18.2';
+		$this->version = '2.19';
 		
 		$settings = get_option ( 'gptranslate_options', [ ] );
-		
+
 		// Server-side plugin exclusion check for frontend pages
-		if ( !is_admin() ) {
-			$current_url  = esc_url_raw( ( ( !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off' ) ? 'https://' : 'http://' ) . $_SERVER['HTTP_HOST'] . $_SERVER['REQUEST_URI'] );
-			$page_exclusions_raw = isset($settings['page_exclusions']) ? $settings['page_exclusions'] : '';
-			
-			if (!empty($page_exclusions_raw)) {
-				// Normalize input: replace newlines with commas, collapse multiple commas
-				$patterns = explode(',', trim(preg_replace('/,+/', ',', str_ireplace(["\r", "\n"], ",", $page_exclusions_raw)), ','));
-				
-				foreach ($patterns as $pattern) {
-					$pattern = trim($pattern);
-					if ($pattern === '') continue;
-					
-					// Match if current URL contains the exclusion string (case-insensitive)
-					if (stripos($current_url, $pattern) !== false) {
-						// Skip plugin execution completely
-						return;
+		if (! is_admin ()) {
+			$page_exclusions_raw = $settings ['page_exclusions'] ?? '';
+
+			if (! empty ( $page_exclusions_raw )) {
+
+				// Normalize input: newlines -> commas, collapse multiple commas
+				$patterns = explode ( ',', trim ( preg_replace ( '/,+/', ',', str_ireplace ( [
+						"\r",
+						"\n"
+				], ',', $page_exclusions_raw ) ), ',' ) );
+
+				// Normalize current request URI (PATH ONLY)
+				$request_uri = $_SERVER ['REQUEST_URI'] ?? '/';
+				$request_path = parse_url ( $request_uri, PHP_URL_PATH ) ?: '/';
+				$request_path = '/' . trim ( $request_path, '/' );
+
+				// Split path into segments
+				$path_segments = array_values ( array_filter ( explode ( '/', trim ( $request_path, '/' ) ) ) );
+
+				// Remove subfolder installation segment if configured
+				if (! empty ( $settings ['subfolder_installation'] ) && ! empty ( $path_segments )) {
+					array_shift ( $path_segments );
+				}
+
+				// Remove language slug if present (use configured languages)
+				$languages = (isset ( $settings ['languages'] ) && is_array ( $settings ['languages'] )) ? array_map ( 'strtolower', $settings ['languages'] ) : [ ];
+
+				if (! empty ( $path_segments ) && in_array ( strtolower ( $path_segments [0] ), $languages, true )) {
+					array_shift ( $path_segments );
+				}
+
+				// HOME detection:
+				// After removing subfolder + language, nothing left = HOME
+				$is_home_request = empty ( $path_segments );
+
+				// 1) Explicit HOME exclusion via "home" or "/"
+				if ($is_home_request) {
+					foreach ( $patterns as $pattern ) {
+						$pattern = strtolower ( trim ( $pattern ) );
+						if ($pattern === 'home' || $pattern === '/') {
+							return; // Skip plugin execution
+						}
+					}
+				}
+
+				// 2) Normal URL-based exclusion (full URL substring match)
+				$current_url = esc_url_raw ( ((! empty ( $_SERVER ['HTTPS'] ) && $_SERVER ['HTTPS'] !== 'off') ? 'https://' : 'http://') . ($_SERVER ['HTTP_HOST'] ?? '') . $request_uri );
+
+				foreach ( $patterns as $pattern ) {
+					$pattern = trim ( $pattern );
+
+					// Skip empty and home patterns (already handled)
+					if ($pattern === '' || $pattern === '/' || strtolower ( $pattern ) === 'home') {
+						continue;
+					}
+
+					// Case-insensitive substring match
+					if (stripos ( $current_url, $pattern ) !== false) {
+						return; // Skip plugin execution
 					}
 				}
 			}
@@ -101,7 +144,6 @@ class GPTranslate {
 				wp_verify_nonce($nonce, 'gptranslate_delete_' . $translation_id)
 				) {
 					$this->gptranslate_handle_deletion($translation_id);
-					wp_redirect(admin__rewrit('admin.php?page=gptranslate&deleted=1'));
 					exit;
 			}
 			
@@ -296,6 +338,7 @@ class GPTranslate {
         		'rewrite_language_alias_original_language' => '0',
         		'rewrite_page_links' => '0',
         		'omit_prefix_original_language' => '0',
+        		'excluded_alias_slugs' => '',
         		'rewrite_default_language_url' => '0',
         		'translate_metadata' => '0',
         		'set_html_lang' => '0',
@@ -308,6 +351,7 @@ class GPTranslate {
         		'translate_titles' => '0',
         		'translate_values' => '0',
         		'metadata_chosen_engine' => '0',
+        		'metadata_words_leafnodes_excluded' => '',
         		'default_language_first' => '0',
         		'css_selector_leafnodes_excluded' => 'a.nturl,.gt-lang-code',
         		'words_leafnodes_excluded' => '',
@@ -344,6 +388,7 @@ class GPTranslate {
         		'popup_border_radius' => '0',
         		'popup_fontsize' => '20',
         		'popup_iconsize' => '32',
+        		'popup_shadow' => '1',
         		'float_position' => 'bottom-left',
         		'float_switcher_open_direction' => 'top',
         		'flag_style' => '2d',
@@ -1262,6 +1307,12 @@ class GPTranslate {
 		if(!isset($settings ['serverside_translations_language_switching_mode'])) {
 			$settings ['serverside_translations_language_switching_mode'] = 'url';
 		}
+		if(!isset($settings ['excluded_alias_slugs'])) {
+			$settings ['excluded_alias_slugs'] = '';
+		}
+		if(!isset($settings ['popup_shadow'])) {
+			$settings ['popup_shadow'] = 1;
+		}
 		
 		wp_register_script('gptranslate-main-inline', '', [], $this->version, true);
 		wp_enqueue_script('gptranslate-main-inline');
@@ -1287,6 +1338,7 @@ class GPTranslate {
 					     var maxCharactersPerRequest = ' . (int)$settings['max_characters_per_request'] . ';
 					     var gptRewriteLanguageUrl = ' . (int)$settings['rewrite_language_url'] . ';
 						 var gptOmitPrefixOriginalLanguage = ' . (isset($settings['omit_prefix_original_language']) ? (int)$settings['omit_prefix_original_language'] : 0) . ';
+						 var gptExcludedAliasSlugs = "' . esc_js(rtrim($settings['excluded_alias_slugs'], ', ')) . '";
 						 var gptRewriteLanguageAlias = ' . (int)$settings['rewrite_language_alias'] . ';
 						 var gptRewriteLanguageAliasOriginalLanguage = ' . (int)$settings['rewrite_language_alias_original_language'] . ';
 					     var gptAutoSetLanguageDirection = ' . (int)$settings['auto_set_language_direction'] . ';
@@ -1301,6 +1353,7 @@ class GPTranslate {
 					     var gptTranslateTitles = ' . (int)$settings['translate_titles'] . ';
 					     var gptTranslateValues = ' . (int)$settings['translate_values'] . ';
 						 var gptMetadataChosenEngine = ' . (isset($settings['metadata_chosen_engine']) ? (int)$settings['metadata_chosen_engine'] : 0) . ';
+						 var chatgptMetadataWordsLeafnodesExcluded = "' . esc_js(rtrim($settings['metadata_words_leafnodes_excluded'], ', ')) . '";
 					     var gptSetHtmlLang = ' . (int)$settings['set_html_lang'] . ';
 					     var gptAddCanonical = ' . (int)$settings['add_canonical'] . ';
 					     var gptAddAlternate = ' . (int)$settings['add_alternate'] . ';
@@ -1329,7 +1382,8 @@ class GPTranslate {
 					     var gptVoiceSpeed = "' . esc_js($settings['responsivevoice_voice_speed']) . '";
 					     var gTranslateEngine = ' . (($settings['google_translate_engine'] == 1 || !trim($settings['chatgpt_apikey'])) ? 1 : 0) . ';
 					     var translateEngineValue = "' . esc_js($settings['google_translate_engine']) . '";
-					     var gptDisableControl = ' . (int)$settings['disable_control'] . ';
+						 var gptPopupShadow = ' . (int)$settings ['popup_shadow'] . ';
+						 var gptDisableControl = ' . (int)$settings['disable_control'] . ';
 						 var gptThemeUri = "' . get_stylesheet_directory_uri() . '";
 						 var gptVersionNumeric = ' . 0 . ';
 					     var svgIconArrow = \'<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 285 285"><path d="M282 76.5l-14.2-14.3a9 9 0 0 0-13.1 0L142.5 174.4 30.3 62.2a9 9 0 0 0-13.2 0L3 76.5a9 9 0 0 0 0 13.1l133 133a9 9 0 0 0 13.1 0l133-133a9 9 0 0 0 0-13z" style="fill:%23' . ltrim($settings['widget_text_color'], '#') . '"/></svg>\';';
@@ -2071,6 +2125,32 @@ function gptranslate_public_permission( WP_REST_Request $request ) {
 }
 
 /**
+ * Normalize WP URL
+ * @param string $url
+ * @return string
+ */
+function gpt_trailingslashit_url($url) {
+	$parsed = wp_parse_url($url);
+	if (empty($parsed['path'])) {
+		$parsed['path'] = '/';
+	} else {
+		$parsed['path'] = trailingslashit(untrailingslashit($parsed['path']));
+	}
+	
+	$rebuilt  = isset($parsed['scheme']) ? $parsed['scheme'] . '://' : '';
+	$rebuilt .= $parsed['host'] ?? '';
+	$rebuilt .= $parsed['path'];
+	if (!empty($parsed['query'])) {
+		$rebuilt .= '?' . $parsed['query'];
+	}
+	if (!empty($parsed['fragment'])) {
+		$rebuilt .= '#' . $parsed['fragment'];
+	}
+	
+	return $rebuilt;
+}
+
+/**
  * Callback per GET/STORE translations via REST.
  * Frontend API
  *
@@ -2265,6 +2345,101 @@ function gpt_handle_request( WP_REST_Request $request ) {
 		}
 		
 		$response['result'] = $updatedCount > 0;
+	} elseif ($task == 'gettranslatedaliases') {
+		try {
+			if ($languageTranslated) {
+				$rows = $wpdb->get_results(
+						$wpdb->prepare(
+								"SELECT pagelink, translated_alias
+			                     FROM {$table}
+			                     WHERE languagetranslated = %s
+			                     AND published = 1",
+			                     $languageTranslated
+							),
+						ARRAY_A
+						);
+			} elseif ($languageOriginal) {
+				$rows = $wpdb->get_results(
+						$wpdb->prepare(
+								"SELECT translated_alias AS pagelink, pagelink AS translated_alias
+			                     FROM {$table}
+			                     WHERE languageoriginal = %s
+			                     AND published = 1",
+			                     $languageOriginal
+							),
+						ARRAY_A
+						);
+			} else {
+				$response['result'] = false;
+				echo wp_json_encode($response);
+				exit;
+			}
+			
+			if ($rows) {
+				$encodedResult = [];
+				
+				foreach ($rows as $row) {
+					
+					// Normalizza WordPress-style (CON trailing slash)
+					$pagelink = gpt_trailingslashit_url($row['pagelink']);
+					$translatedAlias = !empty($row['translated_alias']) ? gpt_trailingslashit_url($row['translated_alias']) : '';
+					
+					// Encode pagelink (solo path)
+					$parsedUrl = wp_parse_url($pagelink);
+					$encodedPagelink = $pagelink;
+					
+					if (!empty($parsedUrl['path'])) {
+						$pathParts = explode('/', $parsedUrl['path']);
+						$encodedParts = array_map('rawurlencode', $pathParts);
+						$encodedPath = implode('/', $encodedParts);
+						
+						$encodedPagelink  = ($parsedUrl['scheme'] ?? '') . '://' . ($parsedUrl['host'] ?? '');
+						$encodedPagelink .= $encodedPath;
+						if (!empty($parsedUrl['query'])) {
+							$encodedPagelink .= '?' . $parsedUrl['query'];
+						}
+						if (!empty($parsedUrl['fragment'])) {
+							$encodedPagelink .= '#' . $parsedUrl['fragment'];
+						}
+					}
+					
+					// Encode translated alias
+					$encodedAlias = $translatedAlias;
+					if (!empty($translatedAlias)) {
+						$parsedAlias = wp_parse_url($translatedAlias);
+						if (!empty($parsedAlias['path'])) {
+							$pathParts = explode('/', $parsedAlias['path']);
+							$encodedParts = array_map('rawurlencode', $pathParts);
+							$encodedPath = implode('/', $encodedParts);
+							
+							$encodedAlias  = ($parsedAlias['scheme'] ?? '') . '://' . ($parsedAlias['host'] ?? '');
+							$encodedAlias .= $encodedPath;
+							if (!empty($parsedAlias['query'])) {
+								$encodedAlias .= '?' . $parsedAlias['query'];
+							}
+							if (!empty($parsedAlias['fragment'])) {
+								$encodedAlias .= '#' . $parsedAlias['fragment'];
+							}
+						}
+					}
+					
+					$encodedResult[$encodedPagelink] = [
+							'pagelink' => $encodedPagelink,
+							'translated_alias' => $encodedAlias
+					];
+				}
+				
+				$response['result'] = true;
+				$response['translated_aliases'] = $encodedResult;
+				
+			} else {
+				$response['result'] = false;
+			}
+			
+		} catch (Exception $e) {
+			$response['result'] = false;
+			$response['exception'] = $e->getMessage();
+		}
 	} elseif ( $task === 'deepseektranslations' ) {
 		try {
 			// Read raw JSON payload sent from JS

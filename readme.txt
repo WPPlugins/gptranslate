@@ -1,9 +1,9 @@
-=== GPTranslate – AI Translation & Multilingual Plugin for WordPress (ChatGPT, Gemini, DeepSeek) ===
+=== GPTranslate – Translate Wordpress AI Translation & Multilingual Plugin (ChatGPT, Gemini, DeepSeek) ===
 
 Tags: multilanguage, languages, indexing, ai, translations
 Tested up to: 6.9
 Requires PHP: 7.2
-Stable tag: 2.18.2
+Stable tag: 2.19
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -242,6 +242,15 @@ Yes. GPTranslate does not use cookies and is fully GDPR-compliant.
 
 
 == Changelog ==
+
+= 2.19 =
+* Implemented translate alias for internal links (client and server side, with trailing slash control)
+* Added server-side translation for canonical tags
+* Excluded home page from canonical tag processing
+* Excluded chunk slug URLs from translation process
+* Fixed issue for returning to base language
+* Fixed home page non-routed links issue
+* Improved Open Graph meta description handling
 
 = 2.18.2 =
 * Added support for multiline custom CSS

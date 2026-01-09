@@ -42,18 +42,6 @@ add_action ( 'template_redirect', function () {
 		if (empty ( $originalLang ) || $originalLang === $translatedLang)
 			return $html;
 
-		// Exceptions and management for subfolder installations
-		if($settings['subfolder_installation']) {
-			// Explode URI into parts
-			$uri_parts = explode('/', ltrim($uri, '/'));
-			
-			// Remove the first part (subfolder)
-			array_shift($uri_parts);
-			
-			// Rebuild the URI
-			$uri = '/' . implode('/', $uri_parts);
-		}
-		
 		$pageLink = rtrim ( get_site_url (), '/' ) . '/' . ltrim ( GPTRANSLATE_CURRENT_LANG, '/' ) . $uri;
 
 		if ( $settings ['serverside_translations_urldecode'] ) {
@@ -89,7 +77,7 @@ add_action ( 'template_redirect', function () {
 
 		$table = $wpdb->prefix . 'gptranslate';
 		
-		if( $settings ['rewrite_language_alias'] ) {
+		if( $settings ['rewrite_language_url'] && $settings ['rewrite_language_alias'] ) {
 			$row = $wpdb->get_row ( $wpdb->prepare ( "SELECT pagelink, translations, alt_translations FROM {$wpdb->prefix}gptranslate" . // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 													 "\n WHERE ( pagelink = %s OR pagelink = %s OR translated_alias = %s OR translated_alias = %s) AND languageoriginal = %s AND languagetranslated = %s AND published = 1", 
 													 rtrim($pageLink, '/'), rtrim($pageLink, '/') . '/', rtrim($pageLink, '/'), rtrim($pageLink, '/') . '/', $originalLang, $translatedLang ), ARRAY_A );
@@ -101,6 +89,90 @@ add_action ( 'template_redirect', function () {
 
 		if (! $row) {
 			return $html;
+		}
+
+		// Load translated aliases to replace on page links
+		$translatedAliasesMap = []; // Map absolute URLs
+		$translatedAliasesRelativeMap = []; // Map relative URL (pathname)
+		
+		if (!empty($settings['rewrite_page_links']) && !empty($settings['rewrite_language_url']) && !empty($settings['rewrite_language_alias'])) {
+			try {
+				$aliasesResult = $wpdb->get_results( $wpdb->prepare(
+						"SELECT pagelink, translated_alias" .
+						"\n FROM {$table}" .
+						"\n WHERE languagetranslated = %s" .
+						"\n AND published = 1",
+						$translatedLang
+				), ARRAY_A );
+				
+				if ($aliasesResult) {
+					$parsedRoot = trailingslashit(get_site_url());
+					
+					foreach ($aliasesResult as $rowAliasResult) {
+						// NORMALIZE, WORDPRESS STYLE (KEEP TRAILING SLASH)
+						$pagelink = gpt_trailingslashit_url($rowAliasResult['pagelink']);
+						$translatedAlias = $rowAliasResult['translated_alias'] ?? '';
+						
+						if (empty($translatedAlias)) continue;
+						
+						$translatedAlias = gpt_trailingslashit_url($translatedAlias);
+						
+						// ENCODE ABSOLUTE URL
+						$encodedPagelink = $pagelink;
+						$parsedUrl = parse_url($pagelink);
+						if (isset($parsedUrl['path'])) {
+							$pathParts = explode('/', $parsedUrl['path']);
+							$encodedParts = array_map('rawurlencode', $pathParts);
+							$encodedPath = implode('/', $encodedParts);
+							
+							$encodedPagelink = $parsedUrl['scheme'] . '://' . $parsedUrl['host'];
+							$encodedPagelink .= $encodedPath;
+							if (isset($parsedUrl['query'])) {
+								$encodedPagelink .= '?' . $parsedUrl['query'];
+							}
+							if (isset($parsedUrl['fragment'])) {
+								$encodedPagelink .= '#' . $parsedUrl['fragment'];
+							}
+						}
+						
+						// ENCODE TRANSLATED ALIAS
+						$parsedAlias = parse_url($translatedAlias);
+						$encodedAlias = $translatedAlias;
+						
+						if (isset($parsedAlias['path'])) {
+							$pathParts = explode('/', $parsedAlias['path']);
+							$encodedParts = array_map('rawurlencode', $pathParts);
+							$encodedPath = implode('/', $encodedParts);
+							
+							$encodedAlias = $parsedAlias['scheme'] . '://' . $parsedAlias['host'];
+							$encodedAlias .= $encodedPath;
+							if (isset($parsedAlias['query'])) {
+								$encodedAlias .= '?' . $parsedAlias['query'];
+							}
+							if (isset($parsedAlias['fragment'])) {
+								$encodedAlias .= '#' . $parsedAlias['fragment'];
+							}
+						}
+						
+						// First pass, check in absolute URLs
+						$translatedAliasesMap[$encodedPagelink] = $encodedAlias;
+						
+						// Second pass, check in relative URLs (pathname)
+						$relativePath = str_replace($parsedRoot, '/', $pagelink);
+						$relativePath = parse_url($relativePath, PHP_URL_PATH);
+						if ($relativePath) {
+							// Encode the relative path
+							$pathParts = explode('/', $relativePath);
+							$encodedParts = array_map('rawurlencode', $pathParts);
+							$encodedRelativePath = implode('/', $encodedParts);
+							
+							$translatedAliasesRelativeMap[$encodedRelativePath] = $encodedAlias;
+						}
+					}
+				}
+			} catch (Exception $e) {
+				// Silently fail
+			}
 		}
 
 		// Process replacement method
@@ -249,7 +321,7 @@ add_action ( 'template_redirect', function () {
 			
 			// Translate <meta name="description" content="...">
 			$html = preg_replace_callback(
-				'/<meta\s+name=["\']description["\']\s+content=["\'](.*?)["\'][^>]*>/i',
+				'~<meta\s+(?:name|property)=["\'](?:description|og:description|twitter:description)["\']\s+content=["\'](.*?)["\'][^>]*>~i',
 				function ($matches) use ($altTranslations, $caseInsensitive, $matchQuotes) {
 					$originalTag = $matches[0];
 					$contentValue = $matches[1];
@@ -279,6 +351,70 @@ add_action ( 'template_redirect', function () {
 
 			// Add skip marker
 			$html = preg_replace ( '/<body/i', '<body data-gptranslateskip="1" data-gptranslateoriginalalias="' . $row['pagelink'] . '"', $html, 1 );
+			
+			// Replace page links in <a href="..."> tags based on translated aliases
+			if (!empty($translatedAliasesMap) || !empty($translatedAliasesRelativeMap)) {
+				$html = preg_replace_callback(
+						'/<a\s+([^>]*\s)?href\s*=\s*(["\'])(.*?)\2([^>]*)>/i',
+						function($matches) use ($translatedAliasesMap, $translatedAliasesRelativeMap, $settings) {
+							$fullTag = $matches[0];
+							$quote = $matches[2];
+							$href = $matches[3];
+							
+							// Decode href attribute to match database entries
+							$decodedHref = html_entity_decode($href, ENT_QUOTES, 'UTF-8');
+
+							// Extract hash/fragment if present
+							$hashFragment = '';
+							if (strpos($decodedHref, '#') !== false) {
+								$parts = explode('#', $decodedHref, 2);
+								$decodedHref = $parts[0]; // URL without hash
+								$hashFragment = '#' . $parts[1]; // Save the hash
+							}
+
+							$queryString = '';
+							if ($settings ['ignore_querystring'] == 1 && strpos($decodedHref, '?') !== false) {
+								$parts = explode('?', $decodedHref, 2);
+								$decodedHref = $parts[0];
+								$queryString = '?' . $parts[1];
+							}
+							$originalPathBeforeNormalization = $decodedHref;
+							
+							$decodedHref = gpt_trailingslashit_url($decodedHref);
+							
+							$translatedAlias = null;
+							
+							// First pass, check in absolute URLs
+							if (isset($translatedAliasesMap[$decodedHref])) {
+								$translatedAlias = $translatedAliasesMap[$decodedHref];
+							}
+							// Second pass, check in relative URLs (pathname)
+							elseif (isset($translatedAliasesRelativeMap[$decodedHref])) {
+								$translatedAlias = $translatedAliasesRelativeMap[$decodedHref];
+							}
+							
+							// If found a translated alias, replace href and add data-originalhref if not present
+							if ($translatedAlias) {
+								$finalHref = $translatedAlias . $queryString . $hashFragment;
+
+								$originalHrefFull = $originalPathBeforeNormalization . $queryString . $hashFragment;
+								
+								// Check if data-originalhref already exists in the tag
+								if (strpos($fullTag, 'data-originalhref') === false) {
+									$dataAttr = ' data-originalhref=' . $quote . htmlspecialchars($originalHrefFull, ENT_QUOTES, 'UTF-8') . $quote;
+									$newTag = str_ireplace('<a ', '<a' . $dataAttr . ' ', $fullTag);
+									$newTag = str_ireplace('href=' . $quote . $href . $quote, 'href=' . $quote . htmlspecialchars($finalHref, ENT_QUOTES, 'UTF-8') . $quote, $newTag);
+									return $newTag;
+								} else {
+									return str_ireplace('href=' . $quote . $href . $quote, 'href=' . $quote . htmlspecialchars($finalHref, ENT_QUOTES, 'UTF-8') . $quote, $fullTag);
+								}
+							}
+							
+							return $fullTag;
+						},
+					$html
+				);
+			}
 		} elseif ($settings ['serverside_translations_method'] == 'domdocument') {
 			// Solution 2: classic DOMDocument approach, effective but could cause closing tags and encoding issues
 			try {
@@ -392,6 +528,55 @@ add_action ( 'template_redirect', function () {
 					$textNode->nodeValue = $textContent;
 				}
 				
+				// Replace page links in <a href="..."> tags based on translated aliases
+				if (!empty($translatedAliasesMap) || !empty($translatedAliasesRelativeMap)) {
+					$linkNodes = $xpath->query('//a[@href]');
+					foreach ($linkNodes as $linkNode) {
+						$href = $linkNode->getAttribute('href');
+						
+						// Decode href attribute (WordPress-style, KEEP trailing slash)
+						$decodedHref = html_entity_decode($href, ENT_QUOTES, 'UTF-8');
+						
+						// Extract hash/fragment if present
+						$hashFragment = '';
+						if (strpos($decodedHref, '#') !== false) {
+							$parts = explode('#', $decodedHref, 2);
+							$decodedHref = $parts[0]; // URL without hash
+							$hashFragment = '#' . $parts[1]; // Save the hash
+						}
+						
+						$queryString = '';
+						if ($settings['ignore_querystring'] == 1 && strpos($decodedHref, '?') !== false) {
+							$parts = explode('?', $decodedHref, 2);
+							$decodedHref = $parts[0];
+							$queryString = '?' . $parts[1];
+						}
+						$originalPathBeforeNormalization = $decodedHref;
+						
+						$decodedHref = gpt_trailingslashit_url($decodedHref);
+						
+						$translatedAlias = null;
+						
+						// Cerca prima negli URL assoluti
+						if (isset($translatedAliasesMap[$decodedHref])) {
+							$translatedAlias = $translatedAliasesMap[$decodedHref];
+						}
+						// Poi cerca negli URL relativi
+						elseif (isset($translatedAliasesRelativeMap[$decodedHref])) {
+							$translatedAlias = $translatedAliasesRelativeMap[$decodedHref];
+						}
+						
+						// Se trovato un alias tradotto, sostituisci
+						if ($translatedAlias) {
+							// Aggiungi data-originalhref se non presente
+							if (!$linkNode->hasAttribute('data-originalhref')) {
+								$linkNode->setAttribute('data-originalhref', $originalPathBeforeNormalization . $queryString . $hashFragment);
+							}
+							$linkNode->setAttribute('href', $translatedAlias . $queryString . $hashFragment);
+						}
+					}
+				}
+				
 				// Check if also images 'alt' are enabled to be translated
 				if (! empty ( $settings['translate_altimages'] )) {
 					$imgNodesAlt = $xpath->query ( '//img[@alt]' );
@@ -483,8 +668,14 @@ add_action ( 'template_redirect', function () {
 					}
 				}
 				
-				// Translate <meta name="description">
-				$metaDescriptions = $xpath->query('//meta[@name="description"]');
+				// Translate meta descriptions (standard, Open Graph, Twitter)
+				$metaDescriptions = $xpath->query(
+					'//meta[
+						(@name="description")
+						or (@name="twitter:description")
+						or (@property="og:description")
+					]'
+				);
 				foreach ($metaDescriptions as $meta) {
 					$contentValue = $meta->getAttribute('content');
 					
@@ -635,6 +826,55 @@ add_action ( 'template_redirect', function () {
 				
 				processTextNodes($htmlObj, $excludedNodes, $translationsArray, $caseInsensitive, $matchQuotes);
 				
+				// Replace page links in <a href="..."> tags based on translated aliases
+				if (!empty($translatedAliasesMap) || !empty($translatedAliasesRelativeMap)) {
+					foreach ($htmlObj->find('a[href]') as $linkNode) {
+						$href = $linkNode->href;
+						
+						// Decode href attribute (WordPress-style, KEEP trailing slash)
+						$decodedHref = html_entity_decode($href, ENT_QUOTES, 'UTF-8');
+
+						// Extract hash/fragment if present
+						$hashFragment = '';
+						if (strpos($decodedHref, '#') !== false) {
+							$parts = explode('#', $decodedHref, 2);
+							$decodedHref = $parts[0]; // URL without hash
+							$hashFragment = '#' . $parts[1]; // Save the hash
+						}
+
+						// Extract query string if ignore_querystring is enabled
+						$queryString = '';
+						if ($settings['ignore_querystring'] == 1 && strpos($decodedHref, '?') !== false) {
+							$parts = explode('?', $decodedHref, 2);
+							$decodedHref = $parts[0];
+							$queryString = '?' . $parts[1];
+						}
+						$originalPathBeforeNormalization = $decodedHref;
+
+						$decodedHref = gpt_trailingslashit_url($decodedHref);
+						
+						$translatedAlias = null;
+						
+						// Cerca prima negli URL assoluti
+						if (isset($translatedAliasesMap[$decodedHref])) {
+							$translatedAlias = $translatedAliasesMap[$decodedHref];
+						}
+						// Poi cerca negli URL relativi
+						elseif (isset($translatedAliasesRelativeMap[$decodedHref])) {
+							$translatedAlias = $translatedAliasesRelativeMap[$decodedHref];
+						}
+						
+						// Se trovato un alias tradotto, sostituisci
+						if ($translatedAlias) {
+							// Aggiungi data-originalhref se non presente
+							if (!isset($linkNode->{'data-originalhref'})) {
+								$linkNode->{'data-originalhref'} = $originalPathBeforeNormalization . $queryString . $hashFragment;
+							}
+							$linkNode->href = $translatedAlias . $queryString . $hashFragment;
+						}
+					}
+				}
+				
 				// Check if also images 'alt' are enabled to be translated
 				if (! empty($settings['translate_altimages'])) {
 					foreach ($htmlObj->find('img[alt]') as $imgNode) {
@@ -724,7 +964,7 @@ add_action ( 'template_redirect', function () {
 				}
 				
 				// Translate <meta name="description">
-				foreach ($htmlObj->find('meta[name=description]') as $metaNode) {
+				foreach ($htmlObj->find('meta[name=description], meta[name=twitter:description], meta[property=og:description]') as $metaNode) {
 					$contentValue = $metaNode->content;
 					
 					if ($matchQuotes) {

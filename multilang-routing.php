@@ -207,6 +207,11 @@ if (! is_admin ()) {
 		$originalPath = preg_replace('#^/?index\.php/?#i', '', $originalPath);
 		$originalPath = '/' . ltrim($originalPath, '/');
 		
+		// Preserve the public URL (as requested by the user) before rewriting to original WP path
+		if (empty($GLOBALS['gptranslate_public_request_uri'])) {
+			$GLOBALS['gptranslate_public_request_uri'] = isset($_SERVER['REQUEST_URI']) ? wp_unslash($_SERVER['REQUEST_URI']) : '';
+		}
+		
 		// Rewrite the request
 		$_SERVER['REQUEST_URI'] = $originalPath;
 	}, 1);
@@ -582,10 +587,15 @@ if (! is_admin ()) {
 							return $matches[0]; // ignore non-relative, non-local URLs
 						}
 						
-						// Skip if already has a language prefix
+						// Verifica se lo slug della lingua è presente, e se sì, sostituiscilo con la lingua corrente
 						foreach ($gpt_supported_languages as $lang) {
 							if (preg_match("#^/{$lang}(/|\$)#i", $url)) {
-								return $matches[0];
+								// Se la lingua trovata è diversa dalla lingua corrente, sostituire lo slug della lingua
+								if ($lang !== $current_lang) {
+									// Sostituisci lo slug con la lingua corrente
+									$url = preg_replace("#^/{$lang}#", "/{$current_lang}", $url);
+								}
+								return str_replace($original_url, $url, $matches[0]);
 							}
 						}
 						
@@ -599,4 +609,182 @@ if (! is_admin ()) {
 			}, 15);
 		}
 	}
+	
+	/**
+	 * Add canonical link tag to the head
+	 */
+	add_action('wp_head', function() use ($settings) {
+		
+		// Check if canonical is enabled
+		if (empty($settings['add_canonical'])) {
+			return;
+		}
+		
+		// Only apply to HTML pages (not feeds, REST API, etc.)
+		if (is_feed() || is_robots() || is_trackback()) {
+			return;
+		}
+		
+		// ------------------------------------------------------------------
+		// Get CURRENT PUBLIC URL (translated), not the rewritten WP one
+		// ------------------------------------------------------------------
+		$pageLink = '';
+		
+		$publicRequestUri = $GLOBALS['gptranslate_public_request_uri'] ?? '';
+		
+		if (!empty($publicRequestUri)) {
+			
+			// Build absolute URL from home_url() origin + original REQUEST_URI
+			$homeParts = wp_parse_url(home_url());
+			
+			$origin  = ($homeParts['scheme'] ?? 'http') . '://' . ($homeParts['host'] ?? '');
+			if (!empty($homeParts['port'])) {
+				$origin .= ':' . $homeParts['port'];
+			}
+			
+			$pageLink = $origin . $publicRequestUri;
+			
+			// Canonical should not include query string or fragment
+			$parsed = wp_parse_url($pageLink);
+			if (!empty($parsed['scheme']) && !empty($parsed['host'])) {
+				$rebuilt  = $parsed['scheme'] . '://' . $parsed['host'];
+				if (!empty($parsed['port'])) {
+					$rebuilt .= ':' . $parsed['port'];
+				}
+				$rebuilt .= $parsed['path'] ?? '/';
+				$pageLink = $rebuilt;
+			}
+			
+			// WordPress-style trailing slash consistency
+			if (function_exists('gpt_trailingslashit_url')) {
+				$pageLink = gpt_trailingslashit_url($pageLink);
+			}
+			
+		} else {
+			// Fallback (should not happen, but safe)
+			$pageLink = home_url(add_query_arg(null, null));
+		}
+		
+		// Optional urldecode (user setting)
+		if (!empty($settings['serverside_translations_urldecode'])) {
+			$pageLink = urldecode($pageLink);
+		}
+		
+		// ------------------------------------------------------------------
+		// Remove existing canonical tags (Yoast, Rank Math, Core, etc.)
+		// ------------------------------------------------------------------
+		remove_action('wp_head', 'rel_canonical');
+		remove_action('wp_head', 'wp_shortlink_wp_head');
+		
+		// ------------------------------------------------------------------
+		// Remove canonical from Yoast SEO
+		// ------------------------------------------------------------------
+		if (defined('WPSEO_VERSION')) {
+			remove_action('wpseo_head', ['WPSEO_Frontend', 'canonical'], 20);
+			// Alternative methods for different Yoast versions
+			if (class_exists('WPSEO_Frontend')) {
+				$instance = WPSEO_Frontend::get_instance();
+				remove_action('wp_head', [$instance, 'canonical'], 20);
+			}
+		}
+		
+		// ------------------------------------------------------------------
+		// Remove canonical from Rank Math SEO
+		// ------------------------------------------------------------------
+		if (class_exists('RankMath')) {
+			remove_action('rank_math/head', 'rank_math_canonical');
+			remove_action('rank_math/head', ['RankMath\Frontend\Head', 'canonical'], 20);
+			if (function_exists('rank_math')) {
+				remove_action('wp_head', [rank_math()->frontend, 'canonical'], 1);
+			}
+		}
+		
+		// ------------------------------------------------------------------
+		// Remove canonical from SureRank
+		// ------------------------------------------------------------------
+		if (class_exists('SureRank\Inc\Frontend\Canonical')) {
+			remove_action('surerank_print_meta', [SureRank\Inc\Frontend\Canonical::get_instance(), 'print_canonical_url'], 1);
+		}
+		
+		// ------------------------------------------------------------------
+		// Remove canonical from All in One SEO (AIOSEO)
+		// ------------------------------------------------------------------
+		if (function_exists('aioseo')) {
+			remove_action('wp_head', 'aioseo_canonical_tag', 1);
+			if (class_exists('AIOSEO\Plugin\Common\Models\Post')) {
+				add_filter('aioseo_canonical_url', '__return_false');
+			}
+		}
+		
+		// ------------------------------------------------------------------
+		// Remove canonical from SEOPress
+		// ------------------------------------------------------------------
+		if (function_exists('seopress_init')) {
+			remove_action('wp_head', 'seopress_canonical', 1);
+			add_filter('seopress_titles_canonical', '__return_false');
+		}
+		
+		// ------------------------------------------------------------------
+		// Remove canonical from The SEO Framework
+		// ------------------------------------------------------------------
+		if (function_exists('the_seo_framework')) {
+			remove_action('wp_head', [the_seo_framework(), 'canonical_url'], 1);
+			add_filter('the_seo_framework_rel_canonical_output', '__return_false');
+		}
+		
+		// ------------------------------------------------------------------
+		// Remove canonical from Slim SEO
+		// ------------------------------------------------------------------
+		if (class_exists('SlimSEO\MetaTags\Canonical')) {
+			add_filter('slim_seo_canonical_url', '__return_false');
+		}
+		
+		// ------------------------------------------------------------------
+		// Remove canonical from Jetpack
+		// ------------------------------------------------------------------
+		if (class_exists('Jetpack')) {
+			add_filter('jetpack_enable_canonical', '__return_false');
+		}
+		
+		// ------------------------------------------------------------------
+		// Remove canonical from WP Meta SEO
+		// ------------------------------------------------------------------
+		if (class_exists('WpMetaSeo')) {
+			add_filter('wpms_canonical_url', '__return_false');
+		}
+		
+		// ------------------------------------------------------------------
+		// Generic filter to override any other canonical
+		// ------------------------------------------------------------------
+		add_filter('get_canonical_url', '__return_false', 999);
+		add_filter('wpseo_canonical', '__return_false', 999);
+		add_filter('aioseop_canonical_url', '__return_false', 999);
+		
+		// Output GPTranslate canonical
+		echo '<link rel="canonical" href="' . esc_url($pageLink) . '" />' . "\n";
+		
+	}, 1);
+		
+	/**
+	 * Remove canonical tags from other SEO plugins
+	 * This runs early to ensure GPTranslate has priority
+	 */
+	add_action('template_redirect', function() use ($settings) {
+
+		if (!empty($settings['add_canonical'])) {
+
+			// Core
+			remove_action('wp_head', 'rel_canonical');
+
+			// Yoast SEO
+			add_filter('wpseo_canonical', '__return_false');
+
+			// Rank Math
+			add_filter('rank_math/frontend/canonical', '__return_false');
+
+			// All in One SEO
+			add_filter('aioseop_canonical_url', '__return_false');
+		}
+
+	}, 1);
 } // end is_admin check

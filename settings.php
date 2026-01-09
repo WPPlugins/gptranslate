@@ -491,6 +491,16 @@ echo '<div class="notice notice-warning is-dismissible"><p>⚠️ GPTranslate ru
                	</div>
                	<p class='description'><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_OMIT_PREFIX_ORIGINAL_LANGUAGE_DESC')); ?></p>
             </td>
+		</tr>
+		<tr>
+            <th scope='row'><label for='words_leafnodes_excluded'><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_EXCLUDED_ALIAS_SLUGS')); ?></label></th>
+            <td>
+               <input type='text' name="gptranslate_options[excluded_alias_slugs]"
+                  id='excluded_alias_slugs'
+                  value='<?php echo esc_attr($options["excluded_alias_slugs"] ?? ""); ?>'
+                  class='large-text regular-text urlrewriting' />
+               <p class='description'><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_EXCLUDED_ALIAS_SLUGS_DESC')); ?></p>
+            </td>
          </tr>
          <tr>
             <th class="settings-label-separator"><label><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_CHATGPT_METADATA_SETTINGS')); ?></label></th>
@@ -603,6 +613,16 @@ echo '<div class="notice notice-warning is-dismissible"><p>⚠️ GPTranslate ru
 					<label><input type='radio' name="gptranslate_options[metadata_chosen_engine]" value='0'<?php esc_html(checked($options["metadata_chosen_engine"] ?? "0", "0")); ?>> <span><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_NO')); ?></span></label>
                	</div>
                	<p class='description'><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_METADATA_CHOSEN_ENGINE_DESC')); ?></p>
+            </td>
+         </tr>
+         <tr>
+            <th scope='row'><label for='metadata_words_leafnodes_excluded'><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_METADATA_WORDS_LEAFNODES_EXCLUDED')); ?></label></th>
+            <td>
+               <input type='text' name="gptranslate_options[metadata_words_leafnodes_excluded]"
+                  id='metadata_words_leafnodes_excluded'
+                  value='<?php echo esc_attr($options["metadata_words_leafnodes_excluded"] ?? ""); ?>'
+                  class='large-text regular-text' />
+               <p class='description'><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_METADATA_WORDS_LEAFNODES_EXCLUDED_DESC')); ?></p>
             </td>
          </tr>
 		<tr>
@@ -1531,7 +1551,17 @@ echo '<div class="notice notice-warning is-dismissible"><p>⚠️ GPTranslate ru
                <p class='description'><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_WIDGET_POPUP_ICONSIZE_DESC')); ?></p>
             </td>
 		</tr>
-         
+        <tr>
+            <th scope='row'><label for='popup_shadow'><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_POPUP_SHADOW')); ?></label></th>
+            <td>
+            	<div class="wrapper">
+               		<label><input type='radio' name="gptranslate_options[popup_shadow]" value='1'<?php esc_html(checked($options["popup_shadow"] ?? "1", "1")); ?>> <span><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_YES')); ?></span></label>
+               		<label><input type='radio' name="gptranslate_options[popup_shadow]" value='0'<?php esc_html(checked($options["popup_shadow"] ?? "1", "0")); ?>> <span><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_NO')); ?></span></label>
+               	</div>
+               	<p class='description'><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_POPUP_SHADOW_DESC')); ?></p>
+            </td>
+         </tr>
+
         <tr>
             <th class="settings-label-separator"><label><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_CHATGPT_POSITION_STYLE_SETTINGS')); ?></label></th>
             <td>
