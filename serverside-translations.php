@@ -95,6 +95,11 @@ add_action ( 'template_redirect', function () {
 		$translatedAliasesMap = []; // Map absolute URLs
 		$translatedAliasesRelativeMap = []; // Map relative URL (pathname)
 		
+		// Store settings for keep context flatten tags
+		$flattenInnerFormattingTags = isset($settings['flatten_inner_formatting_tags']) ? $settings['flatten_inner_formatting_tags'] : 0;
+		$flattenInnerFormattingTagsToRemove = isset($settings['flatten_inner_formatting_tags_to_remove']) ? explode(',', $settings['flatten_inner_formatting_tags_to_remove']) : explode(',', 'strong,em,u,b,i,span');
+		$wrapExcludedWords = isset($settings['wrap_excluded_words']) ? $settings['wrap_excluded_words'] : 0;
+		
 		if (!empty($settings['rewrite_page_links']) && !empty($settings['rewrite_language_url']) && !empty($settings['rewrite_language_alias'])) {
 			try {
 				$aliasesResult = $wpdb->get_results( $wpdb->prepare(
@@ -182,6 +187,28 @@ add_action ( 'template_redirect', function () {
 			uksort ( $translations, fn ($a, $b) => strlen ( $b ) - strlen ( $a ) );
 			uksort ( $altTranslations, fn ($a, $b) => strlen ( $b ) - strlen ( $a ) );
 
+			// Flatten formatting tags in the body to improve matching if enabled
+			if ($flattenInnerFormattingTags) {
+				$regexTagsToRemove = implode('|', array_map('preg_quote', $flattenInnerFormattingTagsToRemove));
+				function gp_flatten_formatting_tags_regex($html, $regexTagsToRemove) {
+					$pattern = '~<(' . $regexTagsToRemove . ')(\s[^>]*)?>(.*?)</\1>~is';
+					
+					// Ripeti finché non ci sono più match (gestisce annidamenti semplici)
+					$prev = null;
+					while ($prev !== $html) {
+						$prev = $html;
+						$html = preg_replace_callback($pattern, function ($m) {
+							// tieni SOLO il testo interno (se dentro c’è altro HTML lo butta via)
+							$inner = strip_tags($m[3]);
+							return $inner;
+						}, $html);
+					}
+					
+					return $html;
+				}
+				$html = gp_flatten_formatting_tags_regex($html, $regexTagsToRemove);
+			}
+			
 			$caseInsensitive = ! empty ( $settings ['serverside_translations_caseinsensitive'] );
 			$matchQuotes = ! empty ( $settings ['serverside_translations_matchquotes'] );
 			$excludedPatterns = [ ];
@@ -240,11 +267,12 @@ add_action ( 'template_redirect', function () {
 							
 							$prevSegment = $segment;
 							if ($caseInsensitive) {
-								$segment = str_ireplace ( trim ( $originalText ), $translatedText, $segment );
+								$segment = str_ireplace ( trim ( $originalText ), trim ( $translatedText ), $segment );
 							} else {
-								$segment = str_replace ( trim ( $originalText ), $translatedText, $segment );
+								$segment = str_replace ( trim ( $originalText ), trim ( $translatedText ), $segment );
 							}
-							if ($segment !== $prevSegment) {
+							// Break out of the loop if a replacement occurred, only if auto wrapping for excluded words is disabled
+							if ($segment !== $prevSegment && !$wrapExcludedWords) {
 								break;
 							}
 						}
@@ -268,7 +296,7 @@ add_action ( 'template_redirect', function () {
 						$original = normalizeText($original);
 						$value = normalizeText($value);
 						
-						$value = $caseInsensitive ? str_ireplace ( trim ( $original ), $translated, $value ) : str_replace ( trim ( $original ), $translated, $value );
+						$value = $caseInsensitive ? str_ireplace ( trim ( $original ), trim ( $translated ), $value ) : str_replace ( trim ( $original ), trim ( $translated ), $value );
 					}
 					return preg_replace ( '/\b' . $attr . '\s*=\s*["\'].*?["\']/', "$attr=$quote$value$quote", $matches [0] );
 				}, $html );
@@ -333,9 +361,9 @@ add_action ( 'template_redirect', function () {
 					foreach ($altTranslations as $originalText => $translatedText) {
 						$prev = $contentValue;
 						if ($caseInsensitive) {
-							$contentValue = str_ireplace(trim($originalText), $translatedText, $contentValue);
+							$contentValue = str_ireplace(trim($originalText), trim($translatedText), $contentValue);
 						} else {
-							$contentValue = str_replace(trim($originalText), $translatedText, $contentValue);
+							$contentValue = str_replace(trim($originalText), trim($translatedText), $contentValue);
 						}
 						if ($contentValue !== $prev) break;
 					}
@@ -430,6 +458,59 @@ add_action ( 'template_redirect', function () {
 				uksort ( $altTranslationsArray, function ( $a, $b ) {
 					return strlen ( $b ) - strlen ( $a );
 				} );
+
+				// Flatten formatting tags in the body to improve matching if enabled
+				if($flattenInnerFormattingTags) {
+					function gp_flatten_inner_formatting_tags($html, $tagsToRemove) {
+						// DOMDocument vuole HTML “completo”: mettiamo un wrapper
+						$wrapped = '<div id="__gp_wrap__">' . $html . '</div>';
+						
+						$dom = new DOMDocument ( '1.0', 'UTF-8' );
+						libxml_use_internal_errors ( true );
+						
+						// Evita che aggiunga <html><body> quando possibile
+						$dom->loadHTML ( $wrapped, LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD );
+						
+						libxml_clear_errors ();
+						
+						$xpath = new DOMXPath ( $dom );
+						
+						// Seleziona tutti i tag da rimuovere, ovunque
+						$query = '//' . implode(' | //', array_map(function($t) { return strtolower($t); }, $tagsToRemove));
+						
+						$nodes = $xpath->query ( $query );
+						
+						// Importante: sostituire dal “basso verso l’alto” per evitare problemi mentre modifichi il DOM
+						// Convertiamo NodeList in array e invertiamo
+						$toReplace = [ ];
+						foreach ( $nodes as $n )
+							$toReplace [] = $n;
+							$toReplace = array_reverse ( $toReplace );
+							
+							foreach ( $toReplace as $node ) {
+								$text = $node->textContent; // prende il testo “visibile” (quello che vuoi)
+								$textNode = $dom->createTextNode($text);
+								
+								if ($node->parentNode) {
+									$node->parentNode->replaceChild($textNode, $node);
+								}
+							}
+							
+							// Estrai l’HTML dentro il wrapper
+							$wrap = $dom->getElementById('__gp_wrap__');
+							$out = '';
+							if ($wrap) {
+								foreach ($wrap->childNodes as $child) {
+									$out .= $dom->saveHTML($child);
+								}
+							} else {
+								$out = $dom->saveHTML();
+							}
+							
+							return $out;
+					}
+					$html = gp_flatten_inner_formatting_tags($html, $flattenInnerFormattingTagsToRemove);
+				}
 					
 				// Initialize DOMDocument without converting the body content via mb_convert_encoding.
 				$doc = new DOMDocument ();
@@ -516,12 +597,12 @@ add_action ( 'template_redirect', function () {
 						
 						$prevTextContent = $textContent; // Save the current state
 						if ($caseInsensitive) {
-							$textContent = str_ireplace ( trim ( $originalText ), $translatedText, $textContent );
+							$textContent = str_ireplace ( trim ( $originalText ), trim ( $translatedText ), $textContent );
 						} else {
-							$textContent = str_replace ( trim ( $originalText ), $translatedText, $textContent );
+							$textContent = str_replace ( trim ( $originalText ), trim ( $translatedText ), $textContent );
 						}
-						// Break out of the loop if a replacement occurred.
-						if ($textContent !== $prevTextContent) {
+						// Break out of the loop if a replacement occurred, only if auto wrapping for excluded words is disabled
+						if ($textContent !== $prevTextContent && !$wrapExcludedWords) {
 							break;
 						}
 					}
@@ -591,9 +672,9 @@ add_action ( 'template_redirect', function () {
 							
 							$prevAltText = $altText;
 							if ($caseInsensitive) {
-								$altText = str_ireplace ( trim ( $originalText ), $translatedText, $altText );
+								$altText = str_ireplace ( trim ( $originalText ), trim ( $translatedText ), $altText );
 							} else {
-								$altText = str_replace ( trim ( $originalText ), $translatedText, $altText );
+								$altText = str_replace ( trim ( $originalText ), trim ( $translatedText ), $altText );
 							}
 							if ($altText !== $prevAltText) {
 								break;
@@ -614,9 +695,9 @@ add_action ( 'template_redirect', function () {
 							
 							$prevTitleText = $titleText;
 							if ($caseInsensitive) {
-								$titleText = str_ireplace ( trim ( $originalText ), $translatedText, $titleText );
+								$titleText = str_ireplace ( trim ( $originalText ), trim ( $translatedText ), $titleText );
 							} else {
-								$titleText = str_replace ( trim ( $originalText ), $translatedText, $titleText );
+								$titleText = str_replace ( trim ( $originalText ), trim ( $translatedText ), $titleText );
 							}
 							if ($titleText !== $prevTitleText) {
 								break;
@@ -686,9 +767,9 @@ add_action ( 'template_redirect', function () {
 					foreach ($altTranslationsArray as $originalText => $translatedText) {
 						$prev = $contentValue;
 						if ($caseInsensitive) {
-							$contentValue = str_ireplace(trim($originalText), $translatedText, $contentValue);
+							$contentValue = str_ireplace(trim($originalText), trim($translatedText), $contentValue);
 						} else {
-							$contentValue = str_replace(trim($originalText), $translatedText, $contentValue);
+							$contentValue = str_replace(trim($originalText), trim($translatedText), $contentValue);
 						}
 						if ($contentValue !== $prev) break;
 					}
@@ -799,6 +880,35 @@ add_action ( 'template_redirect', function () {
 					return strlen($b) - strlen($a);
 				});
 				
+				// Flatten formatting tags regex
+				if($flattenInnerFormattingTags) {
+					// Flatten formatting tags in the body to improve matching if enabled
+					function gp_flatten_inner_formatting_tags_simplehtmldom($htmlString, $tagsToRemove ) {
+						// Complete body parsing
+						$doc = gptranslate_simplehtmldom_str_get_html ( $htmlString );
+						if (! $doc)
+							return $htmlString;
+							
+							$selector = implode ( ',', $tagsToRemove );
+							
+							$found = $doc->find($selector);
+							if (!empty($found)) {
+								for ($i = count($found) - 1; $i >= 0; $i--) {
+									$n = $found[$i];
+									$n->outertext = $n->plaintext;
+								}
+							}
+							
+							$out = $doc->save();
+							
+							if (method_exists($doc, 'clear')) $doc->clear();
+							unset($doc);
+							
+							return $out;
+					}
+					$html = gp_flatten_inner_formatting_tags_simplehtmldom($html, $flattenInnerFormattingTagsToRemove);
+				}
+
 				$htmlObj = gptranslate_simplehtmldom_str_get_html($html);
 				
 				$cssSelectorLeafnodesExcluded = str_ireplace(
@@ -888,9 +998,9 @@ add_action ( 'template_redirect', function () {
 							
 							$prevAltText = $altText;
 							if ($caseInsensitive) {
-								$altText = str_ireplace(trim($originalText), $translatedText, $altText);
+								$altText = str_ireplace(trim($originalText), trim($translatedText), $altText);
 							} else {
-								$altText = str_replace(trim($originalText), $translatedText, $altText);
+								$altText = str_replace(trim($originalText), trim($translatedText), $altText);
 							}
 							if ($altText !== $prevAltText) {
 								break;
@@ -910,9 +1020,9 @@ add_action ( 'template_redirect', function () {
 							
 							$prevTitleText = $titleText;
 							if ($caseInsensitive) {
-								$titleText = str_ireplace(trim($originalText), $translatedText, $titleText);
+								$titleText = str_ireplace(trim($originalText), trim($translatedText), $titleText);
 							} else {
-								$titleText = str_replace(trim($originalText), $translatedText, $titleText);
+								$titleText = str_replace(trim($originalText), trim($translatedText), $titleText);
 							}
 							if ($titleText !== $prevTitleText) {
 								break;
@@ -974,9 +1084,9 @@ add_action ( 'template_redirect', function () {
 					foreach ($altTranslationsArray as $originalText => $translatedText) {
 						$prev = $contentValue;
 						if ($caseInsensitive) {
-							$contentValue = str_ireplace(trim($originalText), $translatedText, $contentValue);
+							$contentValue = str_ireplace(trim($originalText), trim($translatedText), $contentValue);
 						} else {
-							$contentValue = str_replace(trim($originalText), $translatedText, $contentValue);
+							$contentValue = str_replace(trim($originalText), trim($translatedText), $contentValue);
 						}
 						if ($contentValue !== $prev) break;
 					}
@@ -1015,19 +1125,19 @@ add_action ( 'template_redirect', function () {
 					$html = normalizeText($html);
 					
 					if ($caseInsensitive) {
-						$html = str_ireplace(trim($originalText), $translatedText, $html);
+						$html = str_ireplace(trim($originalText), trim($translatedText), $html);
 						
 						// Check also if both single quotes or double quotes should be checked to replace
 						if ($matchQuotes && strpos($originalText, "'") !== false) {
 							$originalTextAlt = str_ireplace("'", '"', $originalText);
-							$html = str_ireplace(trim($originalTextAlt), $translatedText, $html);
+							$html = str_ireplace(trim($originalTextAlt), trim($translatedText), $html);
 						}
 					} else {
-						$html = str_replace(trim($originalText), $translatedText, $html);
+						$html = str_replace(trim($originalText), trim($translatedText), $html);
 						
 						if ($matchQuotes && strpos($originalText, "'") !== false) {
 							$originalTextAlt = str_replace("'", '"', $originalText);
-							$html = str_replace(trim($originalTextAlt), $translatedText, $html);
+							$html = str_replace(trim($originalTextAlt), trim($translatedText), $html);
 						}
 					}
 				}
@@ -1039,11 +1149,11 @@ add_action ( 'template_redirect', function () {
 							$originalAlt = str_ireplace('"', "'", $originalAlt);
 						}
 						if ($caseInsensitive) {
-							$html = str_ireplace('alt="' . trim($originalAlt) . '"', 'alt="' . $translatedAlt . '"', $html);
-							$html = str_ireplace("alt='" . trim($originalAlt) . "'", "alt='" . $translatedAlt . "'", $html);
+							$html = str_ireplace('alt="' . trim($originalAlt) . '"', 'alt="' . trim($translatedAlt) . '"', $html);
+							$html = str_ireplace("alt='" . trim($originalAlt) . "'", "alt='" . trim($translatedAlt) . "'", $html);
 						} else {
-							$html = str_replace('alt="' . trim($originalAlt) . '"', 'alt="' . $translatedAlt . '"', $html);
-							$html = str_replace("alt='" . trim($originalAlt) . "'", "alt='" . $translatedAlt . "'", $html);
+							$html = str_replace('alt="' . trim($originalAlt) . '"', 'alt="' . trim($translatedAlt) . '"', $html);
+							$html = str_replace("alt='" . trim($originalAlt) . "'", "alt='" . trim($translatedAlt) . "'", $html);
 						}
 					}
 				}

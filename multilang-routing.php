@@ -549,7 +549,7 @@ if (! is_admin ()) {
 						
 						// Skip image links (lightbox etc.)
 						$image_extensions = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'bmp', 'tiff'];
-						$lower_url = strtolower(parse_url($url, PHP_URL_PATH));
+						$lower_url = strtolower(parse_url($url, PHP_URL_PATH) ?: '');
 						foreach ($image_extensions as $ext) {
 							if (str_ends_with($lower_url, '.' . $ext)) {
 								return $matches[0];

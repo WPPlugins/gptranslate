@@ -3,7 +3,7 @@
 Tags: multilanguage, languages, indexing, ai, translations
 Tested up to: 6.9
 Requires PHP: 7.2
-Stable tag: 2.19
+Stable tag: 2.20
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -242,6 +242,20 @@ Yes. GPTranslate does not use cookies and is fully GDPR-compliant.
 
 
 == Changelog ==
+
+= 2.20 =
+* Implemented context preservation for sentence segmentation by ignoring inner formatting tags during translation
+* Improved translation accuracy by skipping single words instead of entire sentences when excluded words are found
+* Added exact match filter for URL search in translations management
+* Implemented exclude words wrapping for meta description to preserve brand names and technical terms
+* Added widget opacity control for language selector background (0.1 to 1.0 with hex alpha channel)
+* Added option to disable toast notification popups for translation and audio reading progress
+* Implemented force Google AI engine for retrigger translations to maximize speed on dynamic content
+* Added dictionary replacement support for wrapped excluded words in leafnodes collection
+* Fixed bug preventing retranslation when original and target languages are the same
+* Fixed missing parameters in default options: enable_indexer and rewrite_default_language_url
+* Improved meta title translation with dictionary rule checking and excluded words handling
+* Added support for Gemini 3 preview model
 
 = 2.19 =
 * Implemented translate alias for internal links (client and server side, with trailing slash control)

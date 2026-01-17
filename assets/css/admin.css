@@ -174,7 +174,8 @@ form.form-filter-container {
 	min-width: 300px;	
 }
 
-#search-input+button {
+#search-input+button,
+#search-input+button+button {
 	margin-right: 1px;
 }
 
@@ -492,6 +493,7 @@ div.exportimportbtns {
 }
 
 .tablenav-pages .button {
+	margin-bottom: 4px !important;
 	margin-right: 5px;
 	padding: 5px 10px;
 	text-decoration: none;

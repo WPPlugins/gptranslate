@@ -4,7 +4,7 @@
  Plugin URI: https://gptranslate.storejextensions.org/
  Description: GPTranslate for Wordpress is the revolutionary multilanguage solution to automatically translate your Wordpress website thanks to the power of Artificial Intelligence like ChatGPT, Deepseek, Gemini and more. ⚠️GPTranslate FREE Mode active
  Author: JExtensions Store
- Version: 2.19
+ Version: 2.20
  Author URI: https://storejextensions.org
  License: GPLv2 or later
  License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -21,7 +21,7 @@ class GPTranslate {
     	return selected($current, $value, false);
     }
     
-    public static $pluginVersion = '2.19';
+    public static $pluginVersion = '2.20';
     
 	/**
 	 * Class constructor and settings inizializer with register_setting
@@ -32,7 +32,7 @@ class GPTranslate {
 		global $wpdb;
 		$this->table_name = $wpdb->prefix . 'gptranslate';
 
-		$this->version = '2.19';
+		$this->version = '2.20';
 		
 		$settings = get_option ( 'gptranslate_options', [ ] );
 
@@ -357,6 +357,9 @@ class GPTranslate {
         		'words_leafnodes_excluded' => '',
         		'words_leafnodes_excluded_bylanguage_repeatable' => '[]',
         		'words_min_length' => '',
+        		'flatten_inner_formatting_tags' => '0',
+        		'flatten_inner_formatting_tags_to_remove' => 'span,b,strong,i,em,u,font',
+        		'wrap_excluded_words' => '0',
         		'crawler_timeout' => '30',
         		'crawler_exclusions' => '',
         		'page_exclusions' => '',
@@ -366,6 +369,7 @@ class GPTranslate {
         		'css_selector_realtime_translations_retrigger' => '',
         		'realtime_translations_retrigger_events' => ['click'],
         		'realtime_translations_retrigger_events_delay' => '200',
+        		'realtime_translations_retrigger_force_google' => '0',
         		'translations_export_format' => '.csv',
         		'ignore_querystring' => '0',
         		'enable_indexer' => '0',
@@ -373,6 +377,7 @@ class GPTranslate {
         		'subfolder_installation' => '0',
         		'alt_flags' => [],
         		'languages' => ['en', 'es', 'de', 'it', 'fr'],
+        		'excluded_languages' => [],
         		'enable_reader' => '0',
         		'responsivevoice_apikey' => 'kWyXm5dC',
         		'responsivevoice_language_gender' => 'auto',
@@ -389,6 +394,8 @@ class GPTranslate {
         		'popup_fontsize' => '20',
         		'popup_iconsize' => '32',
         		'popup_shadow' => '1',
+        		'disable_toast_popups' => '0',
+        		'widget_opacity' => '1.0',
         		'float_position' => 'bottom-left',
         		'float_switcher_open_direction' => 'top',
         		'flag_style' => '2d',
@@ -599,6 +606,7 @@ class GPTranslate {
         	$searchFilter = sanitize_text_field( wp_unslash( $_GET['s'] ?? '' ) );
         	$engineFilter = sanitize_key( wp_unslash( $_GET['engine'] ?? '' ) );
         	$publishedFilter = sanitize_key( wp_unslash( $_GET['published'] ?? '' ) );
+        	$exactMatchFilter = isset($_GET['exactmatch']) && $_GET['exactmatch'] == '1' ? true : false;
         	
         	echo
         	'<form method="get" class="form-filter-container">' .
@@ -606,6 +614,7 @@ class GPTranslate {
 	        		'<input type="text" name="s" id="search-input" value="' . (isset($_GET['s']) ? esc_attr(sanitize_text_field( wp_unslash($_GET['s']))) : '') . '" placeholder="' . esc_attr($this->loadTranslations('PLG_GPTRANSLATE_SEARCH')) . '" />' .
 	        		'<button type="button" class="button" onclick="this.form.submit();">' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_GO')) . '</button>' .
 	        		'<button type="button" class="button" onclick="document.getElementById(\'search-input\').value=\'\'; this.form.submit();">' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_RESET')) . '</button>' .
+					'<label class="button"><input type="checkbox" name="exactmatch" value="1" ' . checked($exactMatchFilter, true, false) . ' title="' . esc_attr($this->loadTranslations('PLG_GPTRANSLATE_EXACT_MATCH')) . '"> ' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_EXACT_MATCH_LABEL')) . '</label>' .
 	        	'</div>' .
 	        	'<div class="right-filter-container">' .
 		        	'<input type="hidden" name="_gptranslate_nonce" value="' . esc_attr(wp_create_nonce('gptranslate_filter_action')) . '" />' .
@@ -647,7 +656,7 @@ class GPTranslate {
 						'<option value="9999999" ' . esc_html($this->isSelected($records_per_page, 9999999)) . '>' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_ALL')) . '</option>' .
 		        	'</select>' .
 		        	'<input type="submit" class="button" value="' . esc_attr($this->loadTranslations('PLG_GPTRANSLATE_FILTER')) . '" />' .
-	        	'</div>' .
+				'</div>' .
 	        	'<input type="hidden" name="page" value="gptranslate" />' .
         	'</form>';
         	
@@ -771,7 +780,13 @@ class GPTranslate {
         	
         	// Add dynamic filters
         	if (!empty($searchFilter)) {
-        		$sql_count .= " AND (pagelink LIKE '%" . esc_sql($searchFilter) . "%' OR translated_alias LIKE '%" . esc_sql($searchFilter) . "%' OR translations LIKE '%" . esc_sql($searchFilter) . "%'" . " OR alt_translations LIKE '%" . esc_sql($searchFilter) . "%'" . ")";
+        		if ($exactMatchFilter) {
+        			// Ricerca esatta
+        			$sql_count .= " AND (pagelink = '" . esc_sql($searchFilter) . "' OR translated_alias = '" . esc_sql($searchFilter) . "')";
+        		} else {
+        			// Ricerca LIKE (comportamento attuale)
+        			$sql_count .= " AND (pagelink LIKE '%" . esc_sql($searchFilter) . "%' OR translated_alias LIKE '%" . esc_sql($searchFilter) . "%' OR translations LIKE '%" . esc_sql($searchFilter) . "%'" . " OR alt_translations LIKE '%" . esc_sql($searchFilter) . "%'" . ")";
+        		}
         	}
         	if ($publishedFilter !== '') {
         		$sql_count .= " AND published = '" . esc_sql($publishedFilter) . "'";
@@ -791,7 +806,13 @@ class GPTranslate {
         	
         	// Add dynamic filters
         	if (!empty($searchFilter)) {
-        		$sql_data .= " AND (pagelink LIKE '%" . esc_sql($searchFilter) . "%' OR translated_alias LIKE '%" . esc_sql($searchFilter) . "%' OR translations LIKE '%" . esc_sql($searchFilter) . "%'" . " OR alt_translations LIKE '%" . esc_sql($searchFilter) . "%'" . ")";
+        		if ($exactMatchFilter) {
+        			// Ricerca esatta
+        			$sql_data .= " AND (pagelink = '" . esc_sql($searchFilter) . "' OR translated_alias = '" . esc_sql($searchFilter) . "')";
+        		} else {
+        			// Ricerca LIKE (comportamento attuale)
+        			$sql_data .= " AND (pagelink LIKE '%" . esc_sql($searchFilter) . "%' OR translated_alias LIKE '%" . esc_sql($searchFilter) . "%' OR translations LIKE '%" . esc_sql($searchFilter) . "%'" . " OR alt_translations LIKE '%" . esc_sql($searchFilter) . "%'" . ")";
+        		}
         	}
         	if ($publishedFilter !== '') {
         		$sql_data .= " AND published = '" . esc_sql($publishedFilter) . "'";
@@ -1298,6 +1319,9 @@ class GPTranslate {
 			$settings['realtime_translations_retrigger_events'] = ['click'];
 			$settings['realtime_translations_retrigger_events_delay'] = 200;
 		}
+		if(!isset ( $settings ['realtime_translations_retrigger_force_google'] )) {
+			$settings ['realtime_translations_retrigger_force_google'] = 0;
+		}
 		if(!isset ( $settings ['translate_srcimages'] )) {
 			$settings ['translate_srcimages'] = 0;
 		}
@@ -1312,6 +1336,9 @@ class GPTranslate {
 		}
 		if(!isset($settings ['popup_shadow'])) {
 			$settings ['popup_shadow'] = 1;
+		}
+		if(!isset($settings ['wrap_excluded_words'])) {
+			$settings ['wrap_excluded_words'] = 1;
 		}
 		
 		wp_register_script('gptranslate-main-inline', '', [], $this->version, true);
@@ -1374,13 +1401,17 @@ class GPTranslate {
 					     var chatgptCssSelectorLeafnodesExcluded = "' . esc_js(trim(preg_replace('/,+/', ',', str_ireplace(["\r", "\n"], ",", $settings['css_selector_leafnodes_excluded'])), ',')) . '";
 					     var chatgptWordsLeafnodesExcluded = "' . esc_js(rtrim($settings['words_leafnodes_excluded'], ', ')) . '";
 					     var chatgptWordsMinLength = "' . (int)$settings['words_min_length'] . '";
-					     var chatgptMainpageSelector = "' . esc_js($settings['mainpage_selector']) . '";
+						 var chatgptFlattenInnerFormattingTags = ' . (int)($settings['flatten_inner_formatting_tags'] ?? 0) . ';
+						 var chatgptFlattenInnerFormattingTagsToRemove = "' . esc_js(str_ireplace('"', '', trim(trim(preg_replace('/,+/', ',', str_ireplace(["\r", "\n"], ",", ($settings['flatten_inner_formatting_tags_to_remove'] ?? 'strong,em,u,b,i,span'))), ',')))) . '";
+						 var chatgptWrapExcludedWords = ' . (int)$settings['wrap_excluded_words'] . ';
+						 var chatgptMainpageSelector = "' . esc_js($settings['mainpage_selector']) . '";
 					     var chatgptElementsToExcludeCustom = "' . esc_js(trim($settings['elements_toexclude_custom'])) . '";
 					     var chatgptPopupFontsize = ' . (int)$settings['popup_fontsize'] . ';
 					     var chatgptDraggableWidget = ' . (int)$settings['draggable_widget'] . ';
 					     var gptAudioVolume = ' . (float)$settings['responsivevoice_volume_tts'] . ';
 					     var gptVoiceSpeed = "' . esc_js($settings['responsivevoice_voice_speed']) . '";
 					     var gTranslateEngine = ' . (($settings['google_translate_engine'] == 1 || !trim($settings['chatgpt_apikey'])) ? 1 : 0) . ';
+						 var gptRealtimeTranslationsRetriggerForceGoogle = ' . (int)$settings['realtime_translations_retrigger_force_google'] . ';
 					     var translateEngineValue = "' . esc_js($settings['google_translate_engine']) . '";
 						 var gptPopupShadow = ' . (int)$settings ['popup_shadow'] . ';
 						 var gptDisableControl = ' . (int)$settings['disable_control'] . ';
@@ -1568,6 +1599,20 @@ class GPTranslate {
 			           'div.gpt_float_switcher, div.gpt_float_switcher div.gt-selected div.gpt-current-lang, div.gpt_float_switcher div.gpt_options a { color: ' . (!empty($settings['widget_text_color']) ? esc_attr($settings['widget_text_color']) : '#000000') . '; font-size: ' . intval($settings['popup_fontsize']) . 'px; }' .
 			           'div.gpt_float_switcher { border-radius: ' . intval($settings['popup_border_radius']) . 'px; }' .
 			           'div.gpt_float_switcher img, svg.svg-inline--fa { box-sizing: border-box; width: ' . intval($settings['popup_iconsize']) . 'px; }';
+
+        if (!empty($settings['disable_toast_popups']) && $settings['disable_toast_popups'] == 1) {
+        	$dynamic_css .= '.progress.progress-gptranslate,.progress.progress-gptranslate-reading{ display: none !important; }';
+        }
+        
+        // Opacity del background widget (solo se diverso da 1.0)
+        if (!empty($settings['widget_opacity']) && floatval($settings['widget_opacity']) != 1.0) {
+        	$bgColor = !empty($settings['widget_background_color']) ? esc_attr($settings['widget_background_color']) : '#FFFFFF';
+        	$opacity = floatval($settings['widget_opacity']);
+        	$alphaHex = str_pad(dechex(round($opacity * 255)), 2, '0', STR_PAD_LEFT);
+        	$bgColorWithAlpha = $bgColor . strtoupper($alphaHex);
+        	
+        	$dynamic_css .= 'div.gpt_float_switcher .gt-selected, div.gpt_float_switcher, div.gpt_options { background-color: ' . $bgColorWithAlpha . ' !important; }';
+        }
         
         // Inietta il CSS inline
         wp_add_inline_style('gptranslate-dynamic-css', $dynamic_css);
@@ -2182,6 +2227,12 @@ function gpt_handle_request( WP_REST_Request $request ) {
 	$response = [ 'result' => false ];
 		
 	if ( $task === 'storetranslations' ) {
+		// Ensure there is not a mismatching insert with the same languages
+		if($languageOriginal == $languageTranslated) {
+			$response['result'] = true;
+			return rest_ensure_response( $response );
+		}
+		
 		// Fetch raw param (could be array or JSON string)
 		$rawFull = $params['translations']     ?? '[]';
 		$rawAlt  = $params['alt_translations'] ?? '[]';
