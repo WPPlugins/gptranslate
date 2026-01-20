@@ -3,7 +3,7 @@
 Tags: multilanguage, languages, indexing, ai, translations
 Tested up to: 6.9
 Requires PHP: 7.2
-Stable tag: 2.20
+Stable tag: 2.21
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -11,14 +11,14 @@ AI WordPress translation plugin featured by WPTuts. Translate your entire site w
 
 == Description ==
 Featured by **WPTuts**, GPTranslate is the **easiest AI Translation plugin for WordPress** and a modern alternative to TranslatePress, GTranslate and Polylang.
-It **automatically translates** your entire WordPress site — pages, posts, menus, WooCommerce and all SEO metadata — using ChatGPT, Google Gemini, DeepSeek and Google AI.
+It **automatically translates** your entire WordPress site — pages, posts, menus, WooCommerce and all SEO metadata — using ChatGPT, Google Gemini, DeepSeek, Google Cloud Translation and Google AI.
 No configuration required: install, choose your languages and your site becomes fully multilingual.
 
 GPTranslate is an innovative multilanguage game changer, truly making the entire translation process incredibly smooth. Stop using outdated auto-translators. 
 
 GPTranslate is not just a translation plugin — it’s your **AI Translation Agent**.
 Thanks to its revolutionary **AI Agent Crawler™**, GPTranslate acts like an autonomous assistant that intelligently scans, analyzes, and translates your entire WordPress website into every enabled language.  
-It doesn’t simply translate — it **acts**: crawling every page, detecting all visible and hidden text, metadata, and attributes, and performing translations using the latest AI models like ChatGPT 5, Gemini, DeepSeek, and Google AI.
+It doesn’t simply translate — it **acts**: crawling every page, detecting all visible and hidden text, metadata, and attributes, and performing translations using the latest AI models like ChatGPT 5, Gemini, DeepSeek, Google Cloud Translation, and Google AI.
 
 👉 Looking for a TranslatePress or GTranslate alternative? GPTranslate uses modern AI models (ChatGPT, Gemini, DeepSeek) for higher quality translations and includes a fully automated AI crawler that other plugins do not offer.
 
@@ -40,7 +40,7 @@ Featured by [WPTuts!](https://wptuts.co.uk/best-wordpress-translation-plugin-gpt
 [Features comparison table](https://storejextensions.org/images/gptranslate-infographic.png) | [Pricing comparison table](https://storejextensions.org/images/gptranslate-pricing.png)
 
 
-GPTranslate brings the next generation of **AI-powered translation** to WordPress. Using advanced technologies like ChatGPT (GPT-5), DeepSeek, Google Gemini and Google AI, the plugin instantly transforms your website into a fully multilingual platform.  
+GPTranslate brings the next generation of **AI-powered translation** to WordPress. Using advanced technologies like ChatGPT (GPT-5), DeepSeek, Google Gemini, Google Cloud Translation and Google AI, the plugin instantly transforms your website into a fully multilingual platform.  
 
 Unlike traditional translation tools, GPTranslate features an autonomous **AI Agent Crawler™** that scans every page, detects visible and hidden text, metadata, slugs, attributes, and automatically translates everything into your selected languages.
 
@@ -66,7 +66,7 @@ Supports 'GPT-5', 'GPT-4', 'GPT-3.5' models (Requires a ChatGPT plan)
 📌 DeepSeek integration™
 Requires a DeepSeek plan
 
-📌 Google Gemini integration™
+📌 Google Gemini and Cloud Translation integration™
 Starts with a free tier
 
 📌 Google AI Integration™
@@ -150,7 +150,7 @@ Supports GPT-5, GPT-4 and GPT-3.5 models for natural, human-like translations.
 ### ⚡ DeepSeek Integration  
 High-performance, ultra-efficient AI translation engine.
 
-### 🌗 Google Gemini Integration  
+### 🌗 Google Gemini and Google Cloud Translation Integration  
 Advanced translation quality with access to Google’s free tier.
 
 ### 🔓 Google AI – Free & Unlimited  
@@ -203,7 +203,7 @@ Upload the GPTranslate plugin to your blog. Activate it, then configure settings
 == Frequently Asked Questions ==
 
 = 1. Does GPTranslate use AI to translate WordPress automatically? =
-Yes. GPTranslate uses ChatGPT, DeepSeek, Gemini and Google AI to automatically translate pages, posts, WooCommerce products, menus, widgets, shortcodes and metadata.
+Yes. GPTranslate uses ChatGPT, DeepSeek, Gemini, Google Cloud Translation and Google AI to automatically translate pages, posts, WooCommerce products, menus, widgets, shortcodes and metadata.
 
 = 2. Will it translate URLs, slugs and SEO metadata? =
 Yes. GPTranslate automatically translates URL slugs, meta titles, descriptions, canonical URLs, hreflang tags and all SEO-critical fields.
@@ -242,6 +242,11 @@ Yes. GPTranslate does not use cookies and is fully GDPR-compliant.
 
 
 == Changelog ==
+
+= 2.21 =
+* Integrated Google Cloud Translation API as translation provider option
+* Added "Crawl only this URL" checkbox in crawler interface for single-page agent translation
+* Canonical tag now properly includes language code (e.g. /it/) when alias translations are not available
 
 = 2.20 =
 * Implemented context preservation for sentence segmentation by ignoring inner formatting tags during translation

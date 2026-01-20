@@ -78,6 +78,7 @@ echo '<div class="notice notice-warning is-dismissible"><p>⚠️ GPTranslate ru
 				    <option value='gemini-2.5-pro' <?php selected($options["chatgpt_model"] ?? "gpt-3.5-turbo", "gemini-2.5-pro"); ?>>Gemini 2.5 Pro</option>
 				    <option value='gemini-3-flash-preview' <?php selected($options["chatgpt_model"] ?? "gpt-3.5-turbo", "gemini-3-flash-preview"); ?>>Gemini 3 Flash Preview</option>
 				    <option value='gemini-3-pro-preview' <?php selected($options["chatgpt_model"] ?? "gpt-3.5-turbo", "gemini-3-pro-preview"); ?>>Gemini 3 Pro Preview</option>
+				    <option value='google-cloud-translation-api' <?php selected($options["chatgpt_model"] ?? "gpt-3.5-turbo", "google-cloud-translation-api"); ?>>Google Cloud Translation API</option>
 				</select>
                <p class='description'><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_CHATGPT_MODEL_DESC')); ?></p>
             </td>
@@ -1304,7 +1305,7 @@ echo '<div class="notice notice-warning is-dismissible"><p>⚠️ GPTranslate ru
             <td>
                <input type='text' name="gptranslate_options[responsivevoice_apikey]"
                   id='responsivevoice_apikey'
-                  value='<?php echo esc_attr($options["responsivevoice_apikey"] ?? "kWyXm5dC"); ?>'
+                  value='<?php echo esc_attr($options["responsivevoice_apikey"] ?? "PEVOFBma"); ?>'
                   class='regular-text' />
                <p class='description'><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_RESPONSIVEVOICE_APIKEY_DESC')); ?></p>
             </td>

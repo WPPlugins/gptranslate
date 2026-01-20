@@ -396,3 +396,90 @@ div.flexbox-container-analysis {
 	50% {opacity: .8}
 	100% {opacity: 1}
 }
+
+#crawl_single_url_label {
+	display: inline-flex;
+    align-items: center;
+    margin-left: 15px;
+    cursor: pointer;
+    user-select: none;
+    font-size: 14px;
+    color: #495057;
+    padding: 7.5px 12px;
+    background: #ffffff;
+    border-radius: 2px;
+    border: 1px solid #376443;
+    transition: all 0.2s ease;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+    position: relative;
+    margin-top: -8.5px;
+}
+
+/* Hover effect */
+#crawl_single_url_label:hover {
+    background: #f8f9fa;
+    border-color: #198754;
+    box-shadow: 0 2px 4px rgba(25, 135, 84, 0.1);
+}
+
+/* Quando è checked - bordo verde */
+#crawl_single_url:checked ~ #crawl_single_url_label,
+#crawl_single_url_label:has(#crawl_single_url:checked) {
+    background: #d1e7dd;
+    border-color: #198754;
+}
+
+/* Checkbox custom */
+#crawl_single_url {
+    width: 18px;
+    height: 18px;
+    margin: 0 8px 0 0;
+    cursor: pointer;
+    border-color: #198754;
+    flex-shrink: 0;
+}
+
+/* Testo label */
+#crawl_single_url_label span {
+    font-weight: 500;
+    color: #495057;
+    white-space: nowrap;
+}
+
+/* Testo quando checked */
+#crawl_single_url:checked + span {
+    color: #0f5132;
+    font-weight: 600;
+}
+
+/* Focus accessibilità */
+#crawl_single_url:focus {
+    outline: 3px solid rgba(25, 135, 84, 0.3);
+    outline-offset: 2px;
+}
+
+/* Active state */
+#crawl_single_url_label:active {
+    transform: translateY(0);
+    box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+    #crawl_single_url_label {
+        display: flex;
+        margin-left: 0;
+        margin-top: 10px;
+        width: 100%;
+        justify-content: flex-start;
+    }
+}
+
+#crawl_single_url::before {
+    filter: sepia(100%) saturate(500%) hue-rotate(130deg) brightness(0.9);
+}
+
+#crawl_single_url:focus {
+    outline: none !important;
+    box-shadow: none !important;
+}

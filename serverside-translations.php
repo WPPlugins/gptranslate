@@ -42,6 +42,16 @@ add_action ( 'template_redirect', function () {
 		if (empty ( $originalLang ) || $originalLang === $translatedLang)
 			return $html;
 
+		if ($settings['subfolder_installation'] && ! $settings ['rewrite_language_alias']) {
+			$uri_parts = explode('/', ltrim($uri, '/'));
+			
+			// Remove the first part (subfolder name)
+			$subfolder_prefix = '/' . array_shift($uri_parts);
+			
+			// Rebuild URI without subfolder
+			$uri = '/' . implode('/', $uri_parts);
+		}
+
 		$pageLink = rtrim ( get_site_url (), '/' ) . '/' . ltrim ( GPTRANSLATE_CURRENT_LANG, '/' ) . $uri;
 
 		if ( $settings ['serverside_translations_urldecode'] ) {

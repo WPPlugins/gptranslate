@@ -661,8 +661,23 @@ if (! is_admin ()) {
 			}
 			
 		} else {
-			// Fallback (should not happen, but safe)
-			$pageLink = home_url(add_query_arg(null, null));
+			// Fallback: costruiamo l'URL con la lingua corrente
+			$current_lang = defined('GPTRANSLATE_CURRENT_LANG') ? GPTRANSLATE_CURRENT_LANG : '';
+			$default_lang = get_option('gptranslate_default_language', 'en');
+			
+			if ((empty($current_lang) || $current_lang === $default_lang) && $settings ['omit_prefix_original_language'] == 1) {
+				// Se siamo sulla lingua di default, URL normale
+				$pageLink = home_url(add_query_arg(null, null));
+			} else {
+				// Aggiungiamo il prefisso lingua all'URL corrente
+				global $wp;
+				$current_path = $wp->request;
+				
+				// Rimuoviamo eventuali prefissi di lingua già presenti
+				$current_path = preg_replace('#^[a-z]{2}/#', '', $current_path);
+				
+				$pageLink = home_url('/' . $current_lang . '/' . ltrim($current_path, '/'));
+			}
 		}
 		
 		// Optional urldecode (user setting)

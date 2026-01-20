@@ -4,7 +4,7 @@
  Plugin URI: https://gptranslate.storejextensions.org/
  Description: GPTranslate for Wordpress is the revolutionary multilanguage solution to automatically translate your Wordpress website thanks to the power of Artificial Intelligence like ChatGPT, Deepseek, Gemini and more. ⚠️GPTranslate FREE Mode active
  Author: JExtensions Store
- Version: 2.20
+ Version: 2.21
  Author URI: https://storejextensions.org
  License: GPLv2 or later
  License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -21,7 +21,7 @@ class GPTranslate {
     	return selected($current, $value, false);
     }
     
-    public static $pluginVersion = '2.20';
+    public static $pluginVersion = '2.21';
     
 	/**
 	 * Class constructor and settings inizializer with register_setting
@@ -32,7 +32,7 @@ class GPTranslate {
 		global $wpdb;
 		$this->table_name = $wpdb->prefix . 'gptranslate';
 
-		$this->version = '2.20';
+		$this->version = '2.21';
 		
 		$settings = get_option ( 'gptranslate_options', [ ] );
 
@@ -379,7 +379,7 @@ class GPTranslate {
         		'languages' => ['en', 'es', 'de', 'it', 'fr'],
         		'excluded_languages' => [],
         		'enable_reader' => '0',
-        		'responsivevoice_apikey' => 'kWyXm5dC',
+        		'responsivevoice_apikey' => 'PEVOFBma',
         		'responsivevoice_language_gender' => 'auto',
         		'responsivevoice_volume_tts' => '100',
         		'responsivevoice_voice_speed' => 'normal',
@@ -634,13 +634,14 @@ class GPTranslate {
         	
         	echo
 	        		'</select>' .
-		        	'<select name="engine">' .
-		        		'<option value="">' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_CHATGPT_TRANSLATION_ENGINE')) . '</option>' .
+					'<select name="engine">' .
+						'<option value="">' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_CHATGPT_TRANSLATION_ENGINE')) . '</option>' .
 						'<option value="gtranslate" ' . esc_html($this->isSelected(sanitize_key(wp_unslash($_GET['engine'] ?? '')), 'gtranslate')) . '>Google AI</option>' .
 						'<option value="chatgpt" ' . esc_html($this->isSelected(sanitize_key(wp_unslash($_GET['engine'] ?? '')), 'chatgpt')) . '>ChatGPT</option>' .
-						'<option value="gemini" '   . esc_html($this->isSelected(sanitize_key(wp_unslash($_GET['engine'] ?? '')), 'Gemini'))     . '>Gemini</option>' .
-						'<option value="deepseek" ' . esc_html($this->isSelected(sanitize_key(wp_unslash($_GET['engine'] ?? '')), 'DeepSeek'))   . '>DeepSeek</option>' .
-		        	'</select>' .
+						'<option value="gemini" '   . esc_html($this->isSelected(sanitize_key(wp_unslash($_GET['engine'] ?? '')), 'gemini'))     . '>Gemini</option>' .
+						'<option value="deepseek" ' . esc_html($this->isSelected(sanitize_key(wp_unslash($_GET['engine'] ?? '')), 'deepseek'))   . '>DeepSeek</option>' .
+						'<option value="googlecloud" ' . esc_html($this->isSelected(sanitize_key(wp_unslash($_GET['engine'] ?? '')), 'googlecloud'))   . '>Google Cloud</option>' .
+					'</select>' .
 		        	'<select name="per_page">' .
 						'<option value="5" ' . esc_html($this->isSelected($records_per_page, 5)) . '>5</option>' .
 						'<option value="10" ' . esc_html($this->isSelected($records_per_page, 10)) . '>10</option>' .
@@ -742,6 +743,7 @@ class GPTranslate {
 						const PLG_GPTRANSLATE_CRAWLER_REFRESHING = "' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_CRAWLER_REFRESHING')) . '";
 						const PLG_GPTRANSLATE_CRAWLER_CURRENT_STATUS_NOLANG_SELECTOR = "' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_CRAWLER_CURRENT_STATUS_NOLANG_SELECTOR')) . '";
 						const PLG_GPTRANSLATE_CRAWLER_EXPORT_XMLSITEMAP = "' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_CRAWLER_EXPORT_XMLSITEMAP')) . '";
+						const PLG_GPTRANSLATE_CRAWLER_SINGLE_URL_OPTION = "' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_CRAWLER_SINGLE_URL_OPTION')) . '";
 						var gptranslateBaseCrawlerHome = "' . esc_js( trailingslashit( get_site_url() ) ) . '";
 						var gptranslateDefaultLanguage = "' . $opts['language'] . '";
 						var gptranslateCrawlerTimeout = "' . (isset($opts['crawler_timeout']) ? $opts['crawler_timeout'] : '30') . '";
