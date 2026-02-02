@@ -3,14 +3,14 @@
 Tags: multilanguage, languages, indexing, ai, translations
 Tested up to: 6.9
 Requires PHP: 7.2
-Stable tag: 2.21
+Stable tag: 2.22
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
 AI WordPress translation plugin featured by WPTuts. Translate your entire site with ChatGPT, Gemini, DeepSeek and 100+ languages.
 
 == Description ==
-Featured by **WPTuts**, GPTranslate is the **easiest AI Translation plugin for WordPress** and a modern alternative to TranslatePress, GTranslate and Polylang.
+Featured by **WPTuts**, GPTranslate is the **easiest AI Translation plugin for WordPress** and a modern alternative to WPML, TranslatePress, GTranslate and Polylang.
 It **automatically translates** your entire WordPress site — pages, posts, menus, WooCommerce and all SEO metadata — using ChatGPT, Google Gemini, DeepSeek, Google Cloud Translation and Google AI.
 No configuration required: install, choose your languages and your site becomes fully multilingual.
 
@@ -20,7 +20,7 @@ GPTranslate is not just a translation plugin — it’s your **AI Translation Ag
 Thanks to its revolutionary **AI Agent Crawler™**, GPTranslate acts like an autonomous assistant that intelligently scans, analyzes, and translates your entire WordPress website into every enabled language.  
 It doesn’t simply translate — it **acts**: crawling every page, detecting all visible and hidden text, metadata, and attributes, and performing translations using the latest AI models like ChatGPT 5, Gemini, DeepSeek, Google Cloud Translation, and Google AI.
 
-👉 Looking for a TranslatePress or GTranslate alternative? GPTranslate uses modern AI models (ChatGPT, Gemini, DeepSeek) for higher quality translations and includes a fully automated AI crawler that other plugins do not offer.
+👉 Looking for a WPML, TranslatePress or GTranslate innovative alternative? GPTranslate uses modern AI models (ChatGPT, Gemini, DeepSeek) for higher quality translations and includes a fully automated AI crawler that other plugins do not offer.
 
 Featured by [WPTuts!](https://wptuts.co.uk/best-wordpress-translation-plugin-gpt-powered-gptranslate-deep-dive/) Watch the GPTranslate video by Paul: [youtube https://youtu.be/Qf9u_64nRvY]
 
@@ -85,7 +85,7 @@ Easily add, delete, and edit each translated piece of text, and also to set diff
 Extract and translate every piece of text on a page
 
 📌 Multilanguage URLs
-Handle multilanguage URLs, translate metadata and add canonical and hreflang alternate tags for each language to improve SEO
+Handle multilanguage URLs and transliteration for better SEO, translate metadata and add canonical and hreflang alternate tags for each language to improve SEO
 
 📌 Attributes translation
 Also attributes of HTML tags like 'alt' for images, 'title', 'value' and 'placeholder' can be automatically translated for better SEO, accessibility and UX
@@ -242,6 +242,13 @@ Yes. GPTranslate does not use cookies and is fully GDPR-compliant.
 
 
 == Changelog ==
+
+= 2.22 =
+* Added: URL transliteration feature for Cyrillic to Latin conversion (e.g., Москва → Moskva, київ → kyiv)
+* Added: Automatic server-side translation disable on crawler start to prevent conflicts
+* Improved: Dictionary interface reorganization for better usability
+* Fixed: URL translation alias double slash bug with ChatGPT/AI translation engines
+* Fixed: URL normalization in crawler to prevent duplicate links with/without trailing slashes
 
 = 2.21 =
 * Integrated Google Cloud Translation API as translation provider option

@@ -277,9 +277,9 @@ add_action ( 'template_redirect', function () {
 							
 							$prevSegment = $segment;
 							if ($caseInsensitive) {
-								$segment = str_ireplace ( trim ( $originalText ), trim ( $translatedText ), $segment );
+								$segment = str_ireplace ( trim ( $originalText ), $translatedText, $segment );
 							} else {
-								$segment = str_replace ( trim ( $originalText ), trim ( $translatedText ), $segment );
+								$segment = str_replace ( trim ( $originalText ), $translatedText, $segment );
 							}
 							// Break out of the loop if a replacement occurred, only if auto wrapping for excluded words is disabled
 							if ($segment !== $prevSegment && !$wrapExcludedWords) {
@@ -306,7 +306,7 @@ add_action ( 'template_redirect', function () {
 						$original = normalizeText($original);
 						$value = normalizeText($value);
 						
-						$value = $caseInsensitive ? str_ireplace ( trim ( $original ), trim ( $translated ), $value ) : str_replace ( trim ( $original ), trim ( $translated ), $value );
+						$value = $caseInsensitive ? str_ireplace ( trim ( $original ), $translated, $value ) : str_replace ( trim ( $original ), $translated, $value );
 					}
 					return preg_replace ( '/\b' . $attr . '\s*=\s*["\'].*?["\']/', "$attr=$quote$value$quote", $matches [0] );
 				}, $html );
@@ -364,6 +364,9 @@ add_action ( 'template_redirect', function () {
 					$originalTag = $matches[0];
 					$contentValue = $matches[1];
 					
+					// DECODIFICA HTML entities PRIMA del confronto
+					$contentValue = html_entity_decode($contentValue, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+					
 					if ($matchQuotes) {
 						$contentValue = str_ireplace('"', "'", $contentValue);
 					}
@@ -371,12 +374,15 @@ add_action ( 'template_redirect', function () {
 					foreach ($altTranslations as $originalText => $translatedText) {
 						$prev = $contentValue;
 						if ($caseInsensitive) {
-							$contentValue = str_ireplace(trim($originalText), trim($translatedText), $contentValue);
+							$contentValue = str_ireplace(trim($originalText), $translatedText, $contentValue);
 						} else {
-							$contentValue = str_replace(trim($originalText), trim($translatedText), $contentValue);
+							$contentValue = str_replace(trim($originalText), $translatedText, $contentValue);
 						}
 						if ($contentValue !== $prev) break;
 					}
+					
+					// RI-ENCODIFICA per l'HTML output (sicurezza)
+					$contentValue = htmlspecialchars($contentValue, ENT_QUOTES | ENT_HTML5, 'UTF-8');
 					
 					return preg_replace(
 						'/content=["\'].*?["\']/i',
@@ -387,6 +393,26 @@ add_action ( 'template_redirect', function () {
 				$html
 			);
 
+			// Translate <meta property="og:title"> with the same value as <title> tag
+			// Step 1: Extract the translated title content
+			if (preg_match('~<title[^>]*>(.*?)</title>~is', $html, $titleMatch)) {
+				$translatedTitle = trim(strip_tags($titleMatch[1]));
+				
+				// Step 2: Replace og:title content directly
+				$html = preg_replace(
+						'~(<meta\s+property=["\']og:title["\']\s+content=["\']).*?(["\'][^>]*>)~i',
+						'$1' . htmlspecialchars($translatedTitle, ENT_QUOTES, 'UTF-8') . '$2',
+					$html
+				);
+				
+				// Step 3: Replace twitter:title content with the same translated title
+				$html = preg_replace(
+					'~(<meta\s+name=["\']twitter:title["\']\s+content=["\']).*?(["\'][^>]*>)~i',
+					'$1' . htmlspecialchars($translatedTitle, ENT_QUOTES, 'UTF-8') . '$2',
+					$html
+				);
+			}
+			
 			// Add skip marker
 			$html = preg_replace ( '/<body/i', '<body data-gptranslateskip="1" data-gptranslateoriginalalias="' . $row['pagelink'] . '"', $html, 1 );
 			
@@ -472,33 +498,30 @@ add_action ( 'template_redirect', function () {
 				// Flatten formatting tags in the body to improve matching if enabled
 				if($flattenInnerFormattingTags) {
 					function gp_flatten_inner_formatting_tags($html, $tagsToRemove) {
-						// DOMDocument vuole HTML “completo”: mettiamo un wrapper
-						$wrapped = '<div id="__gp_wrap__">' . $html . '</div>';
+						$dom = new DOMDocument();
+						libxml_use_internal_errors(true);
 						
-						$dom = new DOMDocument ( '1.0', 'UTF-8' );
-						libxml_use_internal_errors ( true );
+						// Usa lo stesso metodo del codice principale con l'hack XML encoding
+						$dom->loadHTML($html, LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD);
 						
-						// Evita che aggiunga <html><body> quando possibile
-						$dom->loadHTML ( $wrapped, LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD );
+						libxml_clear_errors();
 						
-						libxml_clear_errors ();
-						
-						$xpath = new DOMXPath ( $dom );
+						$xpath = new DOMXPath($dom);
 						
 						// Seleziona tutti i tag da rimuovere, ovunque
 						$query = '//' . implode(' | //', array_map(function($t) { return strtolower($t); }, $tagsToRemove));
 						
-						$nodes = $xpath->query ( $query );
+						$nodes = $xpath->query($query);
 						
-						// Importante: sostituire dal “basso verso l’alto” per evitare problemi mentre modifichi il DOM
+						// Importante: sostituire dal "basso verso l'alto" per evitare problemi mentre modifichi il DOM
 						// Convertiamo NodeList in array e invertiamo
-						$toReplace = [ ];
-						foreach ( $nodes as $n )
-							$toReplace [] = $n;
-							$toReplace = array_reverse ( $toReplace );
+						$toReplace = [];
+						foreach ($nodes as $n)
+							$toReplace[] = $n;
+							$toReplace = array_reverse($toReplace);
 							
-							foreach ( $toReplace as $node ) {
-								$text = $node->textContent; // prende il testo “visibile” (quello che vuoi)
+							foreach ($toReplace as $node) {
+								$text = $node->textContent; // prende il testo "visibile" (quello che vuoi)
 								$textNode = $dom->createTextNode($text);
 								
 								if ($node->parentNode) {
@@ -506,16 +529,8 @@ add_action ( 'template_redirect', function () {
 								}
 							}
 							
-							// Estrai l’HTML dentro il wrapper
-							$wrap = $dom->getElementById('__gp_wrap__');
-							$out = '';
-							if ($wrap) {
-								foreach ($wrap->childNodes as $child) {
-									$out .= $dom->saveHTML($child);
-								}
-							} else {
-								$out = $dom->saveHTML();
-							}
+							// Salva l'HTML modificato
+							$out = $dom->saveHTML();
 							
 							return $out;
 					}
@@ -607,9 +622,9 @@ add_action ( 'template_redirect', function () {
 						
 						$prevTextContent = $textContent; // Save the current state
 						if ($caseInsensitive) {
-							$textContent = str_ireplace ( trim ( $originalText ), trim ( $translatedText ), $textContent );
+							$textContent = str_ireplace ( trim ( $originalText ), $translatedText, $textContent );
 						} else {
-							$textContent = str_replace ( trim ( $originalText ), trim ( $translatedText ), $textContent );
+							$textContent = str_replace ( trim ( $originalText ), $translatedText, $textContent );
 						}
 						// Break out of the loop if a replacement occurred, only if auto wrapping for excluded words is disabled
 						if ($textContent !== $prevTextContent && !$wrapExcludedWords) {
@@ -682,9 +697,9 @@ add_action ( 'template_redirect', function () {
 							
 							$prevAltText = $altText;
 							if ($caseInsensitive) {
-								$altText = str_ireplace ( trim ( $originalText ), trim ( $translatedText ), $altText );
+								$altText = str_ireplace ( trim ( $originalText ), $translatedText, $altText );
 							} else {
-								$altText = str_replace ( trim ( $originalText ), trim ( $translatedText ), $altText );
+								$altText = str_replace ( trim ( $originalText ), $translatedText, $altText );
 							}
 							if ($altText !== $prevAltText) {
 								break;
@@ -705,9 +720,9 @@ add_action ( 'template_redirect', function () {
 							
 							$prevTitleText = $titleText;
 							if ($caseInsensitive) {
-								$titleText = str_ireplace ( trim ( $originalText ), trim ( $translatedText ), $titleText );
+								$titleText = str_ireplace ( trim ( $originalText ), $translatedText, $titleText );
 							} else {
-								$titleText = str_replace ( trim ( $originalText ), trim ( $translatedText ), $titleText );
+								$titleText = str_replace ( trim ( $originalText ), $translatedText, $titleText );
 							}
 							if ($titleText !== $prevTitleText) {
 								break;
@@ -777,14 +792,36 @@ add_action ( 'template_redirect', function () {
 					foreach ($altTranslationsArray as $originalText => $translatedText) {
 						$prev = $contentValue;
 						if ($caseInsensitive) {
-							$contentValue = str_ireplace(trim($originalText), trim($translatedText), $contentValue);
+							$contentValue = str_ireplace(trim($originalText), $translatedText, $contentValue);
 						} else {
-							$contentValue = str_replace(trim($originalText), trim($translatedText), $contentValue);
+							$contentValue = str_replace(trim($originalText), $translatedText, $contentValue);
 						}
 						if ($contentValue !== $prev) break;
 					}
 					
 					$meta->setAttribute('content', $contentValue);
+				}
+				
+				$ogTitleNodes = $xpath->query('//meta[@property="og:title"]');
+				if ($ogTitleNodes->length > 0) {
+					// Find the <title> tag to get the translated title
+					$titleNodes = $xpath->query('//title');
+					
+					if ($titleNodes->length > 0) {
+						$titleNode = $titleNodes->item(0);
+						$translatedTitle = $titleNode->textContent;
+						
+						// Set og:title with the same value as <title>
+						foreach ($ogTitleNodes as $ogTitleNode) {
+							$ogTitleNode->setAttribute('content', trim($translatedTitle));
+						}
+						
+						// Set twitter:title with the same value as <title>
+						$twitterTitleNodes = $xpath->query('//meta[@name="twitter:title"]');
+						foreach ($twitterTitleNodes as $twitterTitleNode) {
+							$twitterTitleNode->setAttribute('content', trim($translatedTitle));
+						}
+					}
 				}
 				
 				// Optionally, add an attribute to the <body> tag to signal that translations were applied.
@@ -1008,9 +1045,9 @@ add_action ( 'template_redirect', function () {
 							
 							$prevAltText = $altText;
 							if ($caseInsensitive) {
-								$altText = str_ireplace(trim($originalText), trim($translatedText), $altText);
+								$altText = str_ireplace(trim($originalText), $translatedText, $altText);
 							} else {
-								$altText = str_replace(trim($originalText), trim($translatedText), $altText);
+								$altText = str_replace(trim($originalText), $translatedText, $altText);
 							}
 							if ($altText !== $prevAltText) {
 								break;
@@ -1030,9 +1067,9 @@ add_action ( 'template_redirect', function () {
 							
 							$prevTitleText = $titleText;
 							if ($caseInsensitive) {
-								$titleText = str_ireplace(trim($originalText), trim($translatedText), $titleText);
+								$titleText = str_ireplace(trim($originalText), $translatedText, $titleText);
 							} else {
-								$titleText = str_replace(trim($originalText), trim($translatedText), $titleText);
+								$titleText = str_replace(trim($originalText), $translatedText, $titleText);
 							}
 							if ($titleText !== $prevTitleText) {
 								break;
@@ -1087,6 +1124,9 @@ add_action ( 'template_redirect', function () {
 				foreach ($htmlObj->find('meta[name=description], meta[name=twitter:description], meta[property=og:description]') as $metaNode) {
 					$contentValue = $metaNode->content;
 					
+					// DECODIFICA HTML entities PRIMA del confronto
+					$contentValue = html_entity_decode($contentValue, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+					
 					if ($matchQuotes) {
 						$contentValue = str_ireplace('"', "'", $contentValue);
 					}
@@ -1094,14 +1134,44 @@ add_action ( 'template_redirect', function () {
 					foreach ($altTranslationsArray as $originalText => $translatedText) {
 						$prev = $contentValue;
 						if ($caseInsensitive) {
-							$contentValue = str_ireplace(trim($originalText), trim($translatedText), $contentValue);
+							$contentValue = str_ireplace(trim($originalText), $translatedText, $contentValue);
 						} else {
-							$contentValue = str_replace(trim($originalText), trim($translatedText), $contentValue);
+							$contentValue = str_replace(trim($originalText), $translatedText, $contentValue);
 						}
 						if ($contentValue !== $prev) break;
 					}
 					
+					// RI-ENCODIFICA per l'HTML output (sicurezza)
+					$contentValue = htmlspecialchars($contentValue, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+					
 					$metaNode->content = $contentValue;
+				}
+				
+				foreach ($htmlObj->find('meta[property=og:title]') as $metaOgTitleNode) {
+					// Find the <title> tag to get the translated title
+					$titleNode = $htmlObj->find('title', 0);
+					
+					if ($titleNode) {
+						// Get the translated title text
+						$translatedTitle = $titleNode->plaintext;
+						
+						// Set og:title with the same value as <title>
+						$metaOgTitleNode->content = trim($translatedTitle);
+					}
+				}
+				
+				// Translate <meta name="twitter:title"> with the same value as <title> tag
+				foreach ($htmlObj->find('meta[name=twitter:title]') as $metaTwitterTitleNode) {
+					// Find the <title> tag to get the translated title
+					$titleNode = $htmlObj->find('title', 0);
+					
+					if ($titleNode) {
+						// Get the translated title text
+						$translatedTitle = $titleNode->plaintext;
+						
+						// Set twitter:title with the same value as <title>
+						$metaTwitterTitleNode->content = trim($translatedTitle);
+					}
 				}
 				
 				if ($bodyElement = $htmlObj->find('body', 0)) {
@@ -1135,19 +1205,19 @@ add_action ( 'template_redirect', function () {
 					$html = normalizeText($html);
 					
 					if ($caseInsensitive) {
-						$html = str_ireplace(trim($originalText), trim($translatedText), $html);
+						$html = str_ireplace(trim($originalText), $translatedText, $html);
 						
 						// Check also if both single quotes or double quotes should be checked to replace
 						if ($matchQuotes && strpos($originalText, "'") !== false) {
 							$originalTextAlt = str_ireplace("'", '"', $originalText);
-							$html = str_ireplace(trim($originalTextAlt), trim($translatedText), $html);
+							$html = str_ireplace(trim($originalTextAlt), $translatedText, $html);
 						}
 					} else {
-						$html = str_replace(trim($originalText), trim($translatedText), $html);
+						$html = str_replace(trim($originalText), $translatedText, $html);
 						
 						if ($matchQuotes && strpos($originalText, "'") !== false) {
 							$originalTextAlt = str_replace("'", '"', $originalText);
-							$html = str_replace(trim($originalTextAlt), trim($translatedText), $html);
+							$html = str_replace(trim($originalTextAlt), $translatedText, $html);
 						}
 					}
 				}
@@ -1159,11 +1229,11 @@ add_action ( 'template_redirect', function () {
 							$originalAlt = str_ireplace('"', "'", $originalAlt);
 						}
 						if ($caseInsensitive) {
-							$html = str_ireplace('alt="' . trim($originalAlt) . '"', 'alt="' . trim($translatedAlt) . '"', $html);
-							$html = str_ireplace("alt='" . trim($originalAlt) . "'", "alt='" . trim($translatedAlt) . "'", $html);
+							$html = str_ireplace('alt="' . trim($originalAlt) . '"', 'alt="' . $translatedAlt . '"', $html);
+							$html = str_ireplace("alt='" . trim($originalAlt) . "'", "alt='" . $translatedAlt . "'", $html);
 						} else {
-							$html = str_replace('alt="' . trim($originalAlt) . '"', 'alt="' . trim($translatedAlt) . '"', $html);
-							$html = str_replace("alt='" . trim($originalAlt) . "'", "alt='" . trim($translatedAlt) . "'", $html);
+							$html = str_replace('alt="' . trim($originalAlt) . '"', 'alt="' . $translatedAlt . '"', $html);
+							$html = str_replace("alt='" . trim($originalAlt) . "'", "alt='" . $translatedAlt . "'", $html);
 						}
 					}
 				}

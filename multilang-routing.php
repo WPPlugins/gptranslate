@@ -400,6 +400,92 @@ if (! is_admin ()) {
 	} );
 
 	/**
+	 * Replace og:locale meta tag to match current language
+	 */
+	add_filter('wpseo_og_locale', function($locale) use ($settings, $polylangActive) {
+		if (!defined('GPTRANSLATE_CURRENT_LANG') || (!$settings['set_html_lang'] && !$settings['rewrite_language_url']) || $polylangActive) {
+			return $locale;
+		}
+		
+		$altflags_array = get_option('gptranslate_options')['alt_flags'] ?? [];
+		
+		$lang_map = [
+				'en' => (in_array('usa', $altflags_array) || in_array('canada', $altflags_array)) ? 'en-US' : 'en-GB',
+				'fr' => in_array('quebec', $altflags_array) ? 'fr-CA' : 'fr-FR',
+				'pt' => in_array('brazil', $altflags_array) ? 'pt-BR' : 'pt-PT',
+				'es' => in_array('mexico', $altflags_array) ? 'es-MX' : (in_array('argentina', $altflags_array) ? 'es-AR' : (in_array('colombia', $altflags_array) ? 'es-CO' : 'es-ES')),
+				'af' => 'af-ZA', 'sq' => 'sq-AL', 'am' => 'am-ET', 'ar' => 'ar-SA', 'hy' => 'hy-AM',
+				'az' => 'az-AZ', 'eu' => 'eu-ES', 'be' => 'be-BY', 'bn' => 'bn-BD', 'bs' => 'bs-BA',
+				'bg' => 'bg-BG', 'ca' => 'ca-ES', 'ceb' => 'ceb-PH', 'ny' => 'ny-MW', 'zh' => 'zh-CN',
+				'zt' => 'zh-TW', 'co' => 'co-FR', 'hr' => 'hr-HR', 'cs' => 'cs-CZ', 'da' => 'da-DK',
+				'nl' => 'nl-NL', 'eo' => 'eo-EO', 'et' => 'et-EE', 'tl' => 'tl-PH', 'fi' => 'fi-FI',
+				'fy' => 'fy-NL', 'gl' => 'gl-ES', 'ka' => 'ka-GE', 'de' => 'de-DE', 'el' => 'el-GR',
+				'gu' => 'gu-IN', 'ht' => 'ht-HT', 'ha' => 'ha-NG', 'haw' => 'haw-US', 'iw' => 'iw-IL',
+				'hi' => 'hi-IN', 'hmn' => 'hmn-US', 'hu' => 'hu-HU', 'is' => 'is-IS', 'ig' => 'ig-NG',
+				'id' => 'id-ID', 'ga' => 'ga-IE', 'it' => 'it-IT', 'ja' => 'ja-JP', 'jw' => 'jw-ID',
+				'kn' => 'kn-IN', 'kk' => 'kk-KZ', 'km' => 'km-KH', 'ko' => 'ko-KR', 'ku' => 'ku-TR',
+				'ky' => 'ky-KG', 'lo' => 'lo-LA', 'la' => 'la-VA', 'lv' => 'lv-LV', 'lt' => 'lt-LT',
+				'lb' => 'lb-LU', 'mk' => 'mk-MK', 'mg' => 'mg-MG', 'ms' => 'ms-MY', 'ml' => 'ml-IN',
+				'mt' => 'mt-MT', 'mi' => 'mi-NZ', 'mr' => 'mr-IN', 'mn' => 'mn-MN', 'my' => 'my-MM',
+				'ne' => 'ne-NP', 'no' => 'no-NO', 'ps' => 'ps-AF', 'fa' => 'fa-IR', 'pl' => 'pl-PL',
+				'pa' => 'pa-IN', 'ro' => 'ro-RO', 'ru' => 'ru-RU', 'sm' => 'sm-WS', 'gd' => 'gd-GB',
+				'sr' => 'sr-RS', 'st' => 'st-LS', 'sn' => 'sn-ZW', 'sd' => 'sd-PK', 'si' => 'si-LK',
+				'sk' => 'sk-SK', 'sl' => 'sl-SI', 'so' => 'so-SO', 'su' => 'su-ID', 'sw' => 'sw-TZ',
+				'sv' => 'sv-SE', 'tg' => 'tg-TJ', 'ta' => 'ta-IN', 'te' => 'te-IN', 'th' => 'th-TH',
+				'tr' => 'tr-TR', 'uk' => 'uk-UA', 'ur' => 'ur-PK', 'uz' => 'uz-UZ', 'vi' => 'vi-VN',
+				'cy' => 'cy-GB', 'xh' => 'xh-ZA', 'yi' => 'yi-US', 'yo' => 'yo-NG', 'zu' => 'zu-ZA'
+		];
+		
+		$gpt_lang = strtolower(GPTRANSLATE_CURRENT_LANG);
+		$full_lang = $lang_map[$gpt_lang] ?? $gpt_lang;
+		
+		// Convert format from xx-YY to xx_YY for og:locale (underscore instead of dash)
+		return str_replace('-', '_', $full_lang);
+	}, 99);
+		
+	// Support for RankMath SEO
+	add_filter('rank_math/opengraph/locale', function($locale) use ($settings, $polylangActive) {
+		if (!defined('GPTRANSLATE_CURRENT_LANG') || (!$settings['set_html_lang'] && !$settings['rewrite_language_url']) || $polylangActive) {
+			return $locale;
+		}
+		
+		$altflags_array = get_option('gptranslate_options')['alt_flags'] ?? [];
+		
+		$lang_map = [
+				'en' => (in_array('usa', $altflags_array) || in_array('canada', $altflags_array)) ? 'en-US' : 'en-GB',
+				'fr' => in_array('quebec', $altflags_array) ? 'fr-CA' : 'fr-FR',
+				'pt' => in_array('brazil', $altflags_array) ? 'pt-BR' : 'pt-PT',
+				'es' => in_array('mexico', $altflags_array) ? 'es-MX' : (in_array('argentina', $altflags_array) ? 'es-AR' : (in_array('colombia', $altflags_array) ? 'es-CO' : 'es-ES')),
+				'af' => 'af-ZA', 'sq' => 'sq-AL', 'am' => 'am-ET', 'ar' => 'ar-SA', 'hy' => 'hy-AM',
+				'az' => 'az-AZ', 'eu' => 'eu-ES', 'be' => 'be-BY', 'bn' => 'bn-BD', 'bs' => 'bs-BA',
+				'bg' => 'bg-BG', 'ca' => 'ca-ES', 'ceb' => 'ceb-PH', 'ny' => 'ny-MW', 'zh' => 'zh-CN',
+				'zt' => 'zh-TW', 'co' => 'co-FR', 'hr' => 'hr-HR', 'cs' => 'cs-CZ', 'da' => 'da-DK',
+				'nl' => 'nl-NL', 'eo' => 'eo-EO', 'et' => 'et-EE', 'tl' => 'tl-PH', 'fi' => 'fi-FI',
+				'fy' => 'fy-NL', 'gl' => 'gl-ES', 'ka' => 'ka-GE', 'de' => 'de-DE', 'el' => 'el-GR',
+				'gu' => 'gu-IN', 'ht' => 'ht-HT', 'ha' => 'ha-NG', 'haw' => 'haw-US', 'iw' => 'iw-IL',
+				'hi' => 'hi-IN', 'hmn' => 'hmn-US', 'hu' => 'hu-HU', 'is' => 'is-IS', 'ig' => 'ig-NG',
+				'id' => 'id-ID', 'ga' => 'ga-IE', 'it' => 'it-IT', 'ja' => 'ja-JP', 'jw' => 'jw-ID',
+				'kn' => 'kn-IN', 'kk' => 'kk-KZ', 'km' => 'km-KH', 'ko' => 'ko-KR', 'ku' => 'ku-TR',
+				'ky' => 'ky-KG', 'lo' => 'lo-LA', 'la' => 'la-VA', 'lv' => 'lv-LV', 'lt' => 'lt-LT',
+				'lb' => 'lb-LU', 'mk' => 'mk-MK', 'mg' => 'mg-MG', 'ms' => 'ms-MY', 'ml' => 'ml-IN',
+				'mt' => 'mt-MT', 'mi' => 'mi-NZ', 'mr' => 'mr-IN', 'mn' => 'mn-MN', 'my' => 'my-MM',
+				'ne' => 'ne-NP', 'no' => 'no-NO', 'ps' => 'ps-AF', 'fa' => 'fa-IR', 'pl' => 'pl-PL',
+				'pa' => 'pa-IN', 'ro' => 'ro-RO', 'ru' => 'ru-RU', 'sm' => 'sm-WS', 'gd' => 'gd-GB',
+				'sr' => 'sr-RS', 'st' => 'st-LS', 'sn' => 'sn-ZW', 'sd' => 'sd-PK', 'si' => 'si-LK',
+				'sk' => 'sk-SK', 'sl' => 'sl-SI', 'so' => 'so-SO', 'su' => 'su-ID', 'sw' => 'sw-TZ',
+				'sv' => 'sv-SE', 'tg' => 'tg-TJ', 'ta' => 'ta-IN', 'te' => 'te-IN', 'th' => 'th-TH',
+				'tr' => 'tr-TR', 'uk' => 'uk-UA', 'ur' => 'ur-PK', 'uz' => 'uz-UZ', 'vi' => 'vi-VN',
+				'cy' => 'cy-GB', 'xh' => 'xh-ZA', 'yi' => 'yi-US', 'yo' => 'yo-NG', 'zu' => 'zu-ZA'
+		];
+		
+		$gpt_lang = strtolower(GPTRANSLATE_CURRENT_LANG);
+		$full_lang = $lang_map[$gpt_lang] ?? $gpt_lang;
+		
+		// Convert format from xx-YY to xx_YY for og:locale
+		return str_replace('-', '_', $full_lang);
+	}, 99);
+
+	/**
 	 * Inject alternate hreflang links in <head>
 	 */
 	add_action ( 'wp_head', function () use ($enabledLanguages, $polylangActive, $settings) {
@@ -775,31 +861,177 @@ if (! is_admin ()) {
 		add_filter('wpseo_canonical', '__return_false', 999);
 		add_filter('aioseop_canonical_url', '__return_false', 999);
 		
-		// Output GPTranslate canonical
-		echo '<link rel="canonical" href="' . esc_url($pageLink) . '" />' . "\n";
-		
+		// Store canonical for output buffering (add this line before the echo)
+		$GLOBALS['gptranslate_canonical_url'] = $pageLink;
 	}, 1);
 		
 	/**
-	 * Remove canonical tags from other SEO plugins
-	 * This runs early to ensure GPTranslate has priority
+	 * Final safety layer: use output buffering to remove ALL canonical tags and add only GPTranslate's
+	 * This runs early in template_redirect to capture all HTML output
+	 * Same robust approach used for og:locale replacement
 	 */
 	add_action('template_redirect', function() use ($settings) {
-
-		if (!empty($settings['add_canonical'])) {
-
-			// Core
-			remove_action('wp_head', 'rel_canonical');
-
-			// Yoast SEO
-			add_filter('wpseo_canonical', '__return_false');
-
-			// Rank Math
-			add_filter('rank_math/frontend/canonical', '__return_false');
-
-			// All in One SEO
-			add_filter('aioseop_canonical_url', '__return_false');
+		
+		if (empty($settings['add_canonical'])) {
+			return;
 		}
-
+		
+		// Skip admin pages
+		if (is_admin()) {
+			return;
+		}
+		
+		// First layer: attempt to block canonicals via filters (defense in depth)
+		// Core
+		remove_action('wp_head', 'rel_canonical');
+		
+		// Yoast SEO
+		add_filter('wpseo_canonical', '__return_false');
+		
+		// Rank Math
+		add_filter('rank_math/frontend/canonical', '__return_false');
+		
+		// All in One SEO
+		add_filter('aioseop_canonical_url', '__return_false');
+		
+		// Second layer: output buffering to ensure clean canonical output
+		ob_start(function($html) {
+			
+			// Only proceed if we have a GPTranslate canonical URL
+			if (empty($GLOBALS['gptranslate_canonical_url'])) {
+				return $html;
+			}
+			
+			$gptCanonical = $GLOBALS['gptranslate_canonical_url'];
+			
+			// Step 1: Remove ALL existing canonical tags (from any plugin or WordPress core)
+			// This ensures no duplicate or conflicting canonicals
+			$html = preg_replace(
+				'/<link\s+rel=["\']canonical["\']\s+href=["\'][^"\']*["\']\s*\/?>/i',
+				'',
+				$html
+			);
+			
+			// Step 2: Add GPTranslate canonical after charset/viewport meta tags for optimal SEO placement
+			// Fallback: if no meta tags found, place before closing </head>
+			$gptCanonicalTag = '<link rel="canonical" href="' . esc_url($gptCanonical) . '" />' . "\n";
+			
+			// Try to insert after viewport meta tag (most common modern pattern)
+			$html = preg_replace(
+				'/(<meta\s+name=["\']viewport["\']\s+content=["\'][^"\']*["\']\s*\/?>)/i',
+				'$1' . "\n" . $gptCanonicalTag,
+				$html,
+				1,
+				$count
+			);
+			
+			// If no viewport found, try after charset meta tag
+			if ($count === 0) {
+				$html = preg_replace(
+					'/(<meta\s+charset=["\'][^"\']*["\']\s*\/?>)/i',
+					'$1' . "\n" . $gptCanonicalTag,
+					$html,
+					1,
+					$count
+				);
+			}
+			
+			// Fallback: if no meta tags found, place before closing </head> tag
+			if ($count === 0) {
+				$html = preg_replace(
+					'/(<\/head>)/i',
+					$gptCanonicalTag . '$1',
+					$html,
+					1
+				);
+			}
+			
+			return $html;
+		});
+			
 	}, 1);
+
+	/**
+	 * Force replace og:locale in final HTML output via output buffering
+	 * This ensures og:locale is correctly replaced even when SEO plugins override it
+	 */
+	add_action('template_redirect', function() use ($settings, $polylangActive) {
+		// Skip if GPTranslate current language is not defined
+		if (!defined('GPTRANSLATE_CURRENT_LANG')) {
+			return;
+		}
+		
+		// Skip if conditions are not met
+		if ((!$settings['set_html_lang'] && !$settings['rewrite_language_url']) || $polylangActive) {
+			return;
+		}
+		
+		// Skip admin pages
+		if (is_admin()) {
+			return;
+		}
+		
+		// Start output buffering to capture and modify HTML
+		ob_start(function($html) use ($settings) {
+			// Double-check GPTRANSLATE_CURRENT_LANG is still defined
+			if (!defined('GPTRANSLATE_CURRENT_LANG')) {
+				return $html;
+			}
+			
+			$altflags_array = get_option('gptranslate_options')['alt_flags'] ?? [];
+			
+			// Same language mapping as language_attributes filter
+			$lang_map = [
+					'en' => (in_array('usa', $altflags_array) || in_array('canada', $altflags_array)) ? 'en-US' : 'en-GB',
+					'fr' => in_array('quebec', $altflags_array) ? 'fr-CA' : 'fr-FR',
+					'pt' => in_array('brazil', $altflags_array) ? 'pt-BR' : 'pt-PT',
+					'es' => in_array('mexico', $altflags_array) ? 'es-MX' : (in_array('argentina', $altflags_array) ? 'es-AR' : (in_array('colombia', $altflags_array) ? 'es-CO' : 'es-ES')),
+					'af' => 'af-ZA', 'sq' => 'sq-AL', 'am' => 'am-ET', 'ar' => 'ar-SA', 'hy' => 'hy-AM',
+					'az' => 'az-AZ', 'eu' => 'eu-ES', 'be' => 'be-BY', 'bn' => 'bn-BD', 'bs' => 'bs-BA',
+					'bg' => 'bg-BG', 'ca' => 'ca-ES', 'ceb' => 'ceb-PH', 'ny' => 'ny-MW', 'zh' => 'zh-CN',
+					'zt' => 'zh-TW', 'co' => 'co-FR', 'hr' => 'hr-HR', 'cs' => 'cs-CZ', 'da' => 'da-DK',
+					'nl' => 'nl-NL', 'eo' => 'eo-EO', 'et' => 'et-EE', 'tl' => 'tl-PH', 'fi' => 'fi-FI',
+					'fy' => 'fy-NL', 'gl' => 'gl-ES', 'ka' => 'ka-GE', 'de' => 'de-DE', 'el' => 'el-GR',
+					'gu' => 'gu-IN', 'ht' => 'ht-HT', 'ha' => 'ha-NG', 'haw' => 'haw-US', 'iw' => 'iw-IL',
+					'hi' => 'hi-IN', 'hmn' => 'hmn-US', 'hu' => 'hu-HU', 'is' => 'is-IS', 'ig' => 'ig-NG',
+					'id' => 'id-ID', 'ga' => 'ga-IE', 'it' => 'it-IT', 'ja' => 'ja-JP', 'jw' => 'jw-ID',
+					'kn' => 'kn-IN', 'kk' => 'kk-KZ', 'km' => 'km-KH', 'ko' => 'ko-KR', 'ku' => 'ku-TR',
+					'ky' => 'ky-KG', 'lo' => 'lo-LA', 'la' => 'la-VA', 'lv' => 'lv-LV', 'lt' => 'lt-LT',
+					'lb' => 'lb-LU', 'mk' => 'mk-MK', 'mg' => 'mg-MG', 'ms' => 'ms-MY', 'ml' => 'ml-IN',
+					'mt' => 'mt-MT', 'mi' => 'mi-NZ', 'mr' => 'mr-IN', 'mn' => 'mn-MN', 'my' => 'my-MM',
+					'ne' => 'ne-NP', 'no' => 'no-NO', 'ps' => 'ps-AF', 'fa' => 'fa-IR', 'pl' => 'pl-PL',
+					'pa' => 'pa-IN', 'ro' => 'ro-RO', 'ru' => 'ru-RU', 'sm' => 'sm-WS', 'gd' => 'gd-GB',
+					'sr' => 'sr-RS', 'st' => 'st-LS', 'sn' => 'sn-ZW', 'sd' => 'sd-PK', 'si' => 'si-LK',
+					'sk' => 'sk-SK', 'sl' => 'sl-SI', 'so' => 'so-SO', 'su' => 'su-ID', 'sw' => 'sw-TZ',
+					'sv' => 'sv-SE', 'tg' => 'tg-TJ', 'ta' => 'ta-IN', 'te' => 'te-IN', 'th' => 'th-TH',
+					'tr' => 'tr-TR', 'uk' => 'uk-UA', 'ur' => 'ur-PK', 'uz' => 'uz-UZ', 'vi' => 'vi-VN',
+					'cy' => 'cy-GB', 'xh' => 'xh-ZA', 'yi' => 'yi-US', 'yo' => 'yo-NG', 'zu' => 'zu-ZA'
+			];
+			
+			$gpt_lang = strtolower(GPTRANSLATE_CURRENT_LANG);
+			$full_lang = $lang_map[$gpt_lang] ?? $gpt_lang;
+			
+			// Convert format from xx-YY to xx_YY for og:locale (underscore instead of dash)
+			$og_locale = str_replace('-', '_', $full_lang);
+			
+			// Replace og:locale in HTML (handles various formats)
+			$html = preg_replace(
+				'/<meta\s+property=["\']og:locale["\']\s+content=["\'][^"\']*["\']\s*\/?>/i',
+				'<meta property="og:locale" content="' . esc_attr($og_locale) . '" />',
+				$html
+			);
+			
+			// Replace og:url with the translated canonical URL (use the same URL as canonical)
+			if (!empty($GLOBALS['gptranslate_canonical_url'])) {
+				$translatedUrl = $GLOBALS['gptranslate_canonical_url'];
+				$html = preg_replace(
+					'/<meta\s+property=["\']og:url["\']\s+content=["\'][^"\']*["\']\s*\/?>/i',
+					'<meta property="og:url" content="' . esc_attr($translatedUrl) . '" />',
+					$html
+				);
+			}
+			
+			return $html;
+		});
+	}, 1); // Priority 1 to run early
 } // end is_admin check
