@@ -3,7 +3,7 @@
 Tags: multilanguage, languages, indexing, ai, translations
 Tested up to: 6.9
 Requires PHP: 7.2
-Stable tag: 2.22
+Stable tag: 2.23
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -242,6 +242,17 @@ Yes. GPTranslate does not use cookies and is fully GDPR-compliant.
 
 
 == Changelog ==
+
+= 2.23 =
+* Added: Comprehensive hreflang tag implementation with database-driven translated URL aliases
+* Added: Automatic URL original path resolution when viewing translated pages for correct hreflang generation
+* Added: Support for subfolder installations in hreflang URL generation
+* Added: Flexible URL matching with support for encoded characters, trailing slashes variations
+* Fixed: Double-space bug in server-side translations by applying trim() to both original and translated text
+* Fixed: HTML entity decoding issue in meta description translations (ampersands and special characters)
+* Fixed: URL sanitization to prevent character corruption using esc_url_raw()
+* Fixed: Subfolder duplication in hreflang URLs for subdirectory installations
+* Improved: Database query flexibility with support for URL variations (encoded/decoded, with/without trailing slash)
 
 = 2.22 =
 * Added: URL transliteration feature for Cyrillic to Latin conversion (e.g., Москва → Moskva, київ → kyiv)

@@ -488,18 +488,29 @@ if (! is_admin ()) {
 	/**
 	 * Inject alternate hreflang links in <head>
 	 */
-	add_action ( 'wp_head', function () use ($enabledLanguages, $polylangActive, $settings) {
-		if (! defined ( 'GPTRANSLATE_CURRENT_LANG' ) || ! $settings ['add_alternate'] || ! $settings ['serverside_translations'] || $polylangActive) {
+	add_action('wp_head', function () use ($enabledLanguages, $polylangActive, $settings) {
+		if (!$settings['add_alternate'] || $polylangActive) {
 			return;
 		}
 
-		$current_lang = GPTRANSLATE_CURRENT_LANG;
+		global $wpdb;
+		
+		// Se GPTRANSLATE_CURRENT_LANG non e' definita, usa la lingua originale
+		// Questo succede quando omit_prefix_original_language e' attivo e visiti /sample-page/ senza /en/
+		if (!defined('GPTRANSLATE_CURRENT_LANG')) {
+			$current_lang = $settings['language']; // Usa lingua originale come fallback
+		} else {
+			$current_lang = GPTRANSLATE_CURRENT_LANG;
+		}
+		
+		$original_lang = $settings['language']; // x-default language
+		$omit_prefix = !empty($settings['omit_prefix_original_language']); // Check if prefix should be omitted
 		$request_uri = isset($_SERVER['REQUEST_URI']) ? sanitize_text_field(wp_unslash($_SERVER['REQUEST_URI'])) : '';
-		$request_path = sanitize_text_field ( wp_unslash ( $request_uri ) );
+		$request_path = sanitize_text_field(wp_unslash($request_uri));
 
 		// Remove query string
-		$request_path = strtok ( $request_path, '?' );
-		
+		$request_path = strtok($request_path, '?');
+
 		// Optional subfolder cleanup
 		if (!empty($settings['subfolder_installation'])) {
 			$home_path = wp_parse_url(home_url(), PHP_URL_PATH) ?? '';
@@ -508,21 +519,129 @@ if (! is_admin ()) {
 			}
 		}
 
-		// Remove current language code from URL if present
-		$current_path = preg_replace ( '#^/' . preg_quote ( $current_lang, '#' ) . '(/|$)#', '/', $request_path );
+		// Build current full URL
+		$site_url = home_url();
+		$current_full_url = rtrim($site_url, '/') . $request_path;
+		
+		// Normalize URL with trailing slash
+		$current_full_url_normalized = gpt_trailingslashit_url($current_full_url);
+		
+		// STEP 1: Determina URL originale (senza slug lingua)
+		$original_url_no_lang = null;
+		
+		if ($current_lang === $original_lang && $omit_prefix) {
+			// Siamo sulla lingua originale e prefix omesso
+			$original_url_no_lang = $current_full_url_normalized;
+		} else {
+			// Rimuovi lo slug lingua dall'URL corrente per ottenere URL base
+			$current_path_no_lang = preg_replace('#^/' . preg_quote($current_lang, '#') . '(/|$)#', '/', $request_path);
+			$original_url_no_lang = gpt_trailingslashit_url(rtrim($site_url, '/') . $current_path_no_lang);
+		}
+		
+		// STEP 2: Per ogni lingua, cerca translated_alias nel DB
+		$table_name = $wpdb->prefix . 'gptranslate';
+		
+		foreach ($enabledLanguages as $lang) {
+			$hreflang_url = null;
+			
+			if ($lang === $original_lang) {
+				// Lingua originale
+				if ($omit_prefix) {
+					// Prefix omesso: URL senza slug lingua
+					$hreflang_url = $original_url_no_lang;
+				} else {
+					// Prefix NON omesso: URL con slug lingua
+					$original_path_only = parse_url($original_url_no_lang, PHP_URL_PATH);
+					
+					// Remove subfolder from path if needed
+					if (!empty($settings['subfolder_installation'])) {
+						$home_path = wp_parse_url(home_url(), PHP_URL_PATH) ?? '';
+						if ($home_path && strpos($original_path_only, $home_path) === 0) {
+							$original_path_only = substr($original_path_only, strlen($home_path));
+						}
+					}
+					
+					$pagelink_with_lang = rtrim($site_url, '/') . '/' . $lang . rtrim($original_path_only, '/') . '/';
+					
+					// Prepare decoded version for URL matching
+					$pagelink_decoded = urldecode($pagelink_with_lang);
+					
+					// Query per trovare translated_alias con varianti (con/senza trailing slash + encoded/decoded)
+					$result = $wpdb->get_row($wpdb->prepare(
+						"SELECT translated_alias FROM {$table_name}
+				         WHERE (pagelink = %s OR pagelink = %s OR pagelink = %s OR pagelink = %s)
+				         AND languageoriginal = %s
+				         AND languagetranslated = %s
+				         AND published = 1
+				         LIMIT 1",
+				         rtrim($pagelink_with_lang, '/'),           // senza trailing slash (encoded)
+				         rtrim($pagelink_with_lang, '/') . '/',     // con trailing slash (encoded)
+				         rtrim($pagelink_decoded, '/'),             // senza trailing slash (decoded)
+				         rtrim($pagelink_decoded, '/') . '/',       // con trailing slash (decoded)
+				         $original_lang,
+				         $lang
+					));
+					
+					if ($result && !empty($result->translated_alias)) {
+						// Usa translated_alias dal DB
+						$hreflang_url = $result->translated_alias;
+					} else {
+						// Fallback: usa pagelink con slug lingua
+						$hreflang_url = $pagelink_with_lang;
+					}
+				}
+			} else {
+				// Lingue tradotte
+				// Costruisci pagelink con slug lingua per la query
+				$original_path_only = parse_url($original_url_no_lang, PHP_URL_PATH);
+				
+				// Remove subfolder from path if needed
+				if (!empty($settings['subfolder_installation'])) {
+					$home_path = wp_parse_url(home_url(), PHP_URL_PATH) ?? '';
+					if ($home_path && strpos($original_path_only, $home_path) === 0) {
+						$original_path_only = substr($original_path_only, strlen($home_path));
+					}
+				}
+				
+				$pagelink_with_lang = rtrim($site_url, '/') . '/' . $lang . rtrim($original_path_only, '/') . '/';
+				
+				// Prepare decoded version for URL matching
+				$pagelink_decoded = urldecode($pagelink_with_lang);
+				
+				// Query per trovare translated_alias con varianti (con/senza trailing slash + encoded/decoded)
+				$result = $wpdb->get_row($wpdb->prepare(
+						"SELECT translated_alias FROM {$table_name}
+						 WHERE (pagelink = %s OR pagelink = %s OR pagelink = %s OR pagelink = %s)
+						 AND languageoriginal = %s
+						 AND languagetranslated = %s
+						 AND published = 1
+						 LIMIT 1",
+						 rtrim($pagelink_with_lang, '/'),           // senza trailing slash (encoded)
+						 rtrim($pagelink_with_lang, '/') . '/',     // con trailing slash (encoded)
+						 rtrim($pagelink_decoded, '/'),             // senza trailing slash (decoded)
+						 rtrim($pagelink_decoded, '/') . '/',       // con trailing slash (decoded)
+						 $original_lang,
+						 $lang
+				));
+				
+				if ($result && !empty($result->translated_alias)) {
+					// Usa translated_alias dal DB
+					$hreflang_url = $result->translated_alias;
+				} else {
+					// Fallback: usa pagelink con slug lingua
+					$hreflang_url = $pagelink_with_lang;
+				}
+			}
 
-		$site_url = home_url ();
-
-		foreach ( $enabledLanguages as $lang ) {
-			$translated_url = rtrim ( $site_url, '/' ) . '/' . $lang . rtrim ( $current_path, '/' );
-
-			echo '<link rel="alternate" hreflang="' . esc_attr ( $lang ) . '" href="' . esc_url ( $translated_url . '/' ) . "\" />\n";
-
-			if ($lang === $settings ['language']) {
-				echo '<link rel="alternate" hreflang="x-default" href="' . esc_url ( $translated_url . '/' ) . "\" />\n";
+			// Output hreflang
+			echo '<link rel="alternate" hreflang="' . esc_attr($lang) . '" href="' . esc_url($hreflang_url) . "\" />\n";
+			
+			// x-default = lingua originale
+			if ($lang === $original_lang) {
+				echo '<link rel="alternate" hreflang="x-default" data-gpthreflang="1" href="' . esc_url($hreflang_url) . "\" />\n";
 			}
 		}
-	} );
+	});
 	
 	/**
 	 * Handle the multilanguage URLs

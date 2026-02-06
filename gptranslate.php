@@ -4,7 +4,7 @@
  Plugin URI: https://gptranslate.storejextensions.org/
  Description: GPTranslate for Wordpress is the revolutionary multilanguage solution to automatically translate your Wordpress website thanks to the power of Artificial Intelligence like ChatGPT, Deepseek, Gemini and more. ⚠️GPTranslate FREE Mode active
  Author: JExtensions Store
- Version: 2.22
+ Version: 2.23
  Author URI: https://storejextensions.org
  License: GPLv2 or later
  License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -21,7 +21,7 @@ class GPTranslate {
     	return selected($current, $value, false);
     }
     
-    public static $pluginVersion = '2.22';
+    public static $pluginVersion = '2.23';
     
 	/**
 	 * Class constructor and settings inizializer with register_setting
@@ -32,7 +32,7 @@ class GPTranslate {
 		global $wpdb;
 		$this->table_name = $wpdb->prefix . 'gptranslate';
 
-		$this->version = '2.22';
+		$this->version = '2.23';
 		
 		$settings = get_option ( 'gptranslate_options', [ ] );
 
@@ -2330,8 +2330,8 @@ function gpt_handle_request( WP_REST_Request $request ) {
 	
 	// Sanitize input params
 	$task               = sanitize_text_field( $params['task']                ?? '' );
-	$pageLink           = sanitize_text_field( $params['pagelink']            ?? '' );
-	$translatedAlias    = sanitize_text_field( $params['translated_alias']    ?? '' );
+	$pageLink           = esc_url_raw( $params['pagelink']            ?? '' );
+	$translatedAlias    = esc_url_raw( $params['translated_alias']    ?? '' );
 	$languageOriginal   = sanitize_text_field( $params['language_original']   ?? '' );
 	$languageTranslated = sanitize_text_field( $params['language_translated'] ?? '' );
 	$translationEngine  = sanitize_text_field( $params['translation_engine']  ?? '' );
@@ -2415,37 +2415,56 @@ function gpt_handle_request( WP_REST_Request $request ) {
 		} else {
 			$response['result'] = true;
 		}
-	} elseif ( $task === 'gettranslations' ) {
-		$opts = get_option( 'gptranslate_options', [] );
-		if ( ! empty( $opts['realtime_translations'] ) || $retriggerTranslation === 1) {
+	} elseif ($task === 'gettranslations') {
+		$opts = get_option('gptranslate_options', []);
+		if (!empty($opts['realtime_translations']) || $retriggerTranslation === 1) {
 			$response['result'] = false;
 		} else {
+			// Prepare decoded version for URL matching
+			$pageLinkDecoded = urldecode($pageLink);
+			
 			if ($opts['rewrite_language_url'] == 1 && $opts['rewrite_language_alias'] == 1) {
-				$row = $wpdb->get_row( $wpdb->prepare( // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+				// Check 8 variants (with/without slash + encoded/decoded)
+				$row = $wpdb->get_row($wpdb->prepare( // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 						"SELECT translations, alt_translations, translated_alias, pagelink FROM {$table}" . // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Dynamic query built with placeholders, safely prepared
-						"\n WHERE (pagelink = %s OR pagelink = %s OR translated_alias = %s OR translated_alias = %s)" .
+						"\n WHERE (pagelink = %s OR pagelink = %s OR pagelink = %s OR pagelink = %s OR translated_alias = %s OR translated_alias = %s OR translated_alias = %s OR translated_alias = %s)" .
 						"\n AND languageoriginal = %s" .
 						"\n AND languagetranslated = %s" .
 						"\n AND published = 1",
-						rtrim($pageLink, '/'), rtrim($pageLink, '/') . '/', rtrim($pageLink, '/'), rtrim($pageLink, '/') . '/', $languageOriginal, $languageTranslated
-				), ARRAY_A );
+						rtrim($pageLink, '/'),
+						rtrim($pageLink, '/') . '/',
+						rtrim($pageLinkDecoded, '/'),
+						rtrim($pageLinkDecoded, '/') . '/',
+						rtrim($pageLink, '/'),
+						rtrim($pageLink, '/') . '/',
+						rtrim($pageLinkDecoded, '/'),
+						rtrim($pageLinkDecoded, '/') . '/',
+						$languageOriginal,
+						$languageTranslated
+				), ARRAY_A);
 			} else {
-				$row = $wpdb->get_row( $wpdb->prepare( // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+				// Check 4 variants (with/without slash + encoded/decoded)
+				$row = $wpdb->get_row($wpdb->prepare( // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 						"SELECT translations, alt_translations, translated_alias, pagelink FROM {$table}" . // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Dynamic query built with placeholders, safely prepared
-	                	"\n WHERE (pagelink = %s OR pagelink = %s)" .
-	                	"\n AND languageoriginal = %s" .
-	                    "\n AND languagetranslated = %s" .
-	                    "\n AND published = 1",
-	                    rtrim($pageLink, '/'), rtrim($pageLink, '/') . '/', $languageOriginal, $languageTranslated
-				), ARRAY_A );
+						"\n WHERE (pagelink = %s OR pagelink = %s OR pagelink = %s OR pagelink = %s)" .
+						"\n AND languageoriginal = %s" .
+						"\n AND languagetranslated = %s" .
+						"\n AND published = 1",
+						rtrim($pageLink, '/'),
+						rtrim($pageLink, '/') . '/',
+						rtrim($pageLinkDecoded, '/'),
+						rtrim($pageLinkDecoded, '/') . '/',
+						$languageOriginal,
+						$languageTranslated
+				), ARRAY_A);
 			}
 			
-			if ( $row ) {
-				$response['result']         = true;
-				$response['translations']   = json_decode( $row['translations'],   true ) ?: [];
-				$response['alt_translations'] = json_decode( $row['alt_translations'], true ) ?: [];
+			if ($row) {
+				$response['result']           = true;
+				$response['translations']     = json_decode($row['translations'], true) ?: [];
+				$response['alt_translations'] = json_decode($row['alt_translations'], true) ?: [];
 				$response['translated_alias'] = $row['translated_alias'];
-				$response['pagelink_alias'] = $row['pagelink'];
+				$response['pagelink_alias']   = $row['pagelink'];
 			} else {
 				$response['result'] = false;
 			}
