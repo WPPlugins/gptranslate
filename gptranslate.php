@@ -4,7 +4,7 @@
  Plugin URI: https://gptranslate.storejextensions.org/
  Description: GPTranslate for Wordpress is the revolutionary multilanguage solution to automatically translate your Wordpress website thanks to the power of Artificial Intelligence like ChatGPT, Deepseek, Gemini and more. ⚠️GPTranslate FREE Mode active
  Author: JExtensions Store
- Version: 2.23
+ Version: 2.24
  Author URI: https://storejextensions.org
  License: GPLv2 or later
  License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -21,7 +21,7 @@ class GPTranslate {
     	return selected($current, $value, false);
     }
     
-    public static $pluginVersion = '2.23';
+    public static $pluginVersion = '2.24';
     
 	/**
 	 * Class constructor and settings inizializer with register_setting
@@ -32,7 +32,7 @@ class GPTranslate {
 		global $wpdb;
 		$this->table_name = $wpdb->prefix . 'gptranslate';
 
-		$this->version = '2.23';
+		$this->version = '2.24';
 		
 		$settings = get_option ( 'gptranslate_options', [ ] );
 
@@ -403,6 +403,7 @@ class GPTranslate {
         		'flag_loading' => 'local',
         		'show_language_titles' => '1',
         		'enable_dropdown' => '1',
+        		'enable_modal' => '0',
         		'equal_widths' => '0',
         		'reader_button_position' => 'top',
         		'widget_max_height' => '260',
@@ -1445,6 +1446,7 @@ class GPTranslate {
 				  "widget_text_color": "' . $settings['widget_text_color'] . '",
 				  "show_language_titles": ' . (int)$settings['show_language_titles'] . ',
 				  "enable_dropdown": ' . (int)$settings['enable_dropdown'] . ',
+				  "enable_modal": ' . (int)($settings['enable_modal'] ?? 0) . ',
 				  "equal_widths": ' . (int)$settings['equal_widths'] . ',
 				  "reader_button_position": "' . $settings['reader_button_position'] . '",
 				  "custom_css": "' . addslashes(preg_replace('/\s+/', ' ', str_replace(["\r", "\n"], ' ', (string) $settings['custom_css']))) . '",
@@ -1468,7 +1470,8 @@ class GPTranslate {
 			'TRANSLATING_COMPLETE',
 			'READING_INPROGRESS',
 			'READING_END',
-			'READING_EMPTY'
+			'READING_EMPTY',
+			'CHOOSE_LANGUAGE'
 		];
     		
 		foreach ($labels as $label) {
@@ -1720,7 +1723,13 @@ add_action('admin_enqueue_scripts', function() {
 			'nonce' => wp_create_nonce('gptranslate_migrate_translations'),
 			'deletenonce' => wp_create_nonce('gptranslate_delete_translations'),
 			'gptranslateNonce' => wp_create_nonce('gptranslate_crawler_nonce'),
-			'gptApiKey' => hash( 'sha256', get_site_url() )
+			'testApikeyNonce' => wp_create_nonce('gptranslate_test_apikey'),
+			'gptApiKey' => hash( 'sha256', get_site_url() ),
+			'i18n_test_apikey' => __('Test API Key', 'gptranslate'),
+			'i18n_test_apikey_testing' => __('Testing...', 'gptranslate'),
+			'i18n_test_apikey_success' => __('API Key Valid', 'gptranslate'),
+			'i18n_test_apikey_error' => __('API Key Error', 'gptranslate'),
+			'i18n_test_apikey_empty' => __('Please enter an API Key first', 'gptranslate')
 		]);
 	}
 });
@@ -1831,6 +1840,126 @@ function gptranslate_toggle_serverside_handler() {
 		wp_send_json_error(array('message' => 'Error: ' . $e->getMessage()));
 	}
 }
+
+// ============================================================================
+// AJAX handler for testing API key validity
+// ============================================================================
+add_action('wp_ajax_gptranslate_test_apikey', function () {
+	// Verify nonce
+	if (!isset($_POST['nonce']) || !wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['nonce'])), 'gptranslate_test_apikey')) {
+		wp_send_json_error(array('message' => 'Invalid security token'));
+		return;
+	}
+
+	// Verify admin permissions
+	if (!current_user_can('manage_options')) {
+		wp_send_json_error(array('message' => 'Unauthorized access'));
+		return;
+	}
+
+	$apiKey = isset($_POST['apikey']) ? sanitize_text_field(wp_unslash($_POST['apikey'])) : '';
+	$model  = isset($_POST['model']) ? sanitize_text_field(wp_unslash($_POST['model'])) : '';
+
+	if (empty($apiKey)) {
+		wp_send_json_error(array('message' => 'API key is empty'));
+		return;
+	}
+
+	$url     = '';
+	$headers = array('Content-Type' => 'application/json');
+	$body    = '';
+
+	try {
+		if (strpos($model, 'gpt-') === 0) {
+			// OpenAI / ChatGPT
+			$url = 'https://api.openai.com/v1/chat/completions';
+			$headers['Authorization'] = 'Bearer ' . $apiKey;
+			$useNewTokenParam = (strpos($model, 'gpt-4.1') === 0 || strpos($model, 'gpt-5') === 0);
+			$tokenParam = $useNewTokenParam ? 'max_completion_tokens' : 'max_tokens';
+			$body = wp_json_encode(array(
+				'model'    => $model,
+				'messages' => array(array('role' => 'user', 'content' => 'Hi')),
+				$tokenParam => 5
+			));
+		} elseif (strpos($model, 'deepseek-') === 0) {
+			// DeepSeek
+			$url = 'https://api.deepseek.com/v1/chat/completions';
+			$headers['Authorization'] = 'Bearer ' . $apiKey;
+			$body = wp_json_encode(array(
+				'model'      => $model,
+				'messages'   => array(array('role' => 'user', 'content' => 'Hi')),
+				'max_tokens' => 5
+			));
+		} elseif (strpos($model, 'gemini-') === 0) {
+			// Google Gemini
+			$apiVersion = (strpos($model, '-preview') !== false) ? 'v1beta' : 'v1';
+			$url = "https://generativelanguage.googleapis.com/{$apiVersion}/models/{$model}:generateContent";
+			$headers['x-goog-api-key'] = $apiKey;
+			$body = wp_json_encode(array(
+				'contents'         => array(array('parts' => array(array('text' => 'Hi')))),
+				'generationConfig' => array('maxOutputTokens' => 5)
+			));
+		} elseif ($model === 'google-cloud-translation-api') {
+			// Google Cloud Translation
+			$url = 'https://translation.googleapis.com/language/translate/v2?key=' . urlencode($apiKey);
+			$body = wp_json_encode(array(
+				'q'      => array('hello'),
+				'source' => 'en',
+				'target' => 'es',
+				'format' => 'text'
+			));
+		} else {
+			wp_send_json_error(array('message' => 'Unsupported model: ' . $model));
+			return;
+		}
+
+		$response = wp_remote_post($url, array(
+			'headers' => $headers,
+			'body'    => $body,
+			'timeout' => 15
+		));
+
+		if (is_wp_error($response)) {
+			wp_send_json_error(array(
+				'message'   => $response->get_error_message(),
+				'error_code' => 0,
+				'http_code' => 0
+			));
+			return;
+		}
+
+		$httpCode     = wp_remote_retrieve_response_code($response);
+		$responseBody = wp_remote_retrieve_body($response);
+
+		if ($httpCode >= 200 && $httpCode < 300) {
+			wp_send_json_success(array(
+				'result'    => true,
+				'http_code' => $httpCode
+			));
+		} else {
+			$errorMessage = 'HTTP ' . $httpCode;
+			$decoded = json_decode($responseBody, true);
+			if ($decoded) {
+				if (isset($decoded['error']['message'])) {
+					$errorMessage = $decoded['error']['message'];
+				} elseif (isset($decoded['error']['status'])) {
+					$errorMessage = $decoded['error']['status'];
+				}
+			}
+			wp_send_json_error(array(
+				'message'    => $errorMessage,
+				'error_code' => $httpCode,
+				'http_code'  => $httpCode
+			));
+		}
+	} catch (Exception $e) {
+		wp_send_json_error(array(
+			'message'    => $e->getMessage(),
+			'error_code' => 0,
+			'http_code'  => 0
+		));
+	}
+});
 
 add_action('wp_ajax_gptranslate_bulk_delete', function () {
 	if (!current_user_can('manage_options') || !check_ajax_referer('gptranslate_delete_translations', '_wpnonce', false)) {
@@ -2215,15 +2344,47 @@ function gptranslate_import_settings() {
 }
 add_action( 'admin_post_gptranslate_import_settings', 'gptranslate_import_settings' );
 
+// ============================================================================
+// Shortcode [gptranslate] - Renders the language switcher at the shortcode position
+// ============================================================================
+add_shortcode('gptranslate', function ($atts) {
+	$settings = get_option("gptranslate_options");
+
+	// Disable interface
+	if (!empty($settings['disable_control'])) {
+		return '';
+	}
+
+	$wrapper_class = 'gptranslate_wrapper';
+	$custom_selector = $settings['wrapper_selector'] ?? '.gptranslate_wrapper';
+
+	// If the user has set a custom wrapper selector (not the default), use that class
+	if ($custom_selector !== '.gptranslate_wrapper' && strpos($custom_selector, '.') === 0) {
+		$wrapper_class = substr($custom_selector, 1);
+	}
+
+	// Flag that the shortcode was used, to prevent duplicate wrapper in footer
+	if (!defined('GPTRANSLATE_SHORTCODE_RENDERED')) {
+		define('GPTRANSLATE_SHORTCODE_RENDERED', true);
+	}
+
+	return '<div class="' . esc_attr($wrapper_class) . '"></div>';
+});
+
 add_action('wp_footer', function () {
 	// Add the default target container if default CSS selector
 	$settings = get_option("gptranslate_options");
-	
+
 	// Disable interface
 	if($settings ['disable_control']) {
 		$settings ['wrapper_selector'] = '';
 	}
-	
+
+	// Skip the automatic footer wrapper if shortcode was already used
+	if (defined('GPTRANSLATE_SHORTCODE_RENDERED')) {
+		return;
+	}
+
 	if ($settings ['wrapper_selector'] == '.gptranslate_wrapper') {
 		echo '<div class="gptranslate_wrapper" id="gpt-wrapper"></div>';
 	}
