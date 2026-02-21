@@ -437,6 +437,7 @@ div.flexbox-container-analysis {
     cursor: pointer;
     border-color: #198754;
     flex-shrink: 0;
+    background: #fff;
 }
 
 /* Testo label */
@@ -482,4 +483,18 @@ div.flexbox-container-analysis {
 #crawl_single_url:focus {
     outline: none !important;
     box-shadow: none !important;
+}
+
+/* Targetta ogni body che ha una classe 'branch-' seguita da un numero >= 7 */
+body[class*="branch-7"] #crawler_dialog.card div.card-header,
+body[class*="branch-8"] #crawler_dialog.card div.card-header,
+body[class*="branch-9"] #crawler_dialog.card div.card-header {
+	background-color: #3858e9;
+	border-color: #3858e9;
+}
+
+body[class*="branch-7"] #crawl_single_url:checked::before,
+body[class*="branch-8"] #crawl_single_url:checked::before,
+body[class*="branch-9"] #crawl_single_url:checked::before {
+    content: url(data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2020%2020%27%3E%3Cpath%20d%3D%27M14.83%204.89l1.34.94-5.81%208.38H9.02L5.78%209.67l1.34-1.25%202.57%202.4z%27%20fill%3D%27%233582c4%27%2F%3E%3C%2Fsvg%3E) / '';
 }

@@ -1,9 +1,9 @@
-=== GPTranslate – Translate Wordpress AI Translation & Multilingual Plugin (ChatGPT, Gemini, DeepSeek) ===
+=== GPTranslate – Translate Wordpress AI Translation & Multilingual Plugin (ChatGPT, Gemini, DeepL, Claude, DeepSeek, Google) ===
 
 Tags: multilanguage, languages, indexing, ai, translations
-Tested up to: 6.9
+Tested up to: 7.0
 Requires PHP: 7.2
-Stable tag: 2.24
+Stable tag: 2.25
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -11,16 +11,16 @@ Featured by WPTuts. Next-generation AI WordPress translation plugin that automat
 
 == Description ==
 GPTranslate is the **AI-powered multilingual WordPress plugin** that **automatically** translates and indexes your entire website in minutes — featured by WPTuts and built as a modern alternative to WPML, TranslatePress, GTranslate and Polylang.
-It **automatically translates** your entire WordPress site — pages, posts, menus, WooCommerce and all SEO metadata — using ChatGPT, Google Gemini, DeepSeek, Google Cloud Translation and Google AI.
+It **automatically translates** your entire WordPress site — pages, posts, menus, WooCommerce and all SEO metadata — using ChatGPT, Google Gemini, DeepSeek, Claude, DeepL, Google Cloud Translation and Google AI.
 No configuration required: install, choose your languages and your site becomes fully multilingual.
 
 GPTranslate is an innovative multilanguage game changer, truly making the entire translation process incredibly smooth. Stop using outdated auto-translators. 
 
 GPTranslate is not just a translation plugin — it’s your **AI Translation Agent**.
 Thanks to its revolutionary **AI Agent Crawler™**, GPTranslate acts like an autonomous assistant that intelligently scans, analyzes, and translates your entire WordPress website into every enabled language.  
-It doesn’t simply translate — it **acts**: crawling every page, detecting all visible and hidden text, metadata, and attributes, and performing translations using the latest AI models like ChatGPT 5, Gemini, DeepSeek, Google Cloud Translation, and Google AI.
+It doesn’t simply translate — it **acts**: crawling every page, detecting all visible and hidden text, metadata, and attributes, and performing translations using the latest AI models like ChatGPT 5, Gemini, DeepSeek, Claude, DeepL, Google Cloud Translation, and Google AI.
 
-👉 Looking for a WPML, TranslatePress or GTranslate innovative alternative? GPTranslate uses modern AI models (ChatGPT, Gemini, DeepSeek) for higher quality translations and includes a fully automated AI crawler that other plugins do not offer.
+👉 Looking for a WPML, TranslatePress or GTranslate innovative alternative? GPTranslate uses modern AI models (ChatGPT, Gemini, DeepSeek, Claude, DeepL) for higher quality translations and includes a fully automated AI crawler that other plugins do not offer.
 
 Featured by [WPTuts!](https://wptuts.co.uk/best-wordpress-translation-plugin-gpt-powered-gptranslate-deep-dive/) Watch the GPTranslate video by Paul: [youtube https://youtu.be/Qf9u_64nRvY]
 
@@ -40,7 +40,7 @@ Featured by [WPTuts!](https://wptuts.co.uk/best-wordpress-translation-plugin-gpt
 [Features comparison table](https://storejextensions.org/images/gptranslate-infographic.png) | [Pricing comparison table](https://storejextensions.org/images/gptranslate-pricing.png)
 
 
-GPTranslate brings the next generation of **AI-powered translation** to WordPress. Using advanced technologies like ChatGPT (GPT-5), DeepSeek, Google Gemini, Google Cloud Translation and Google AI, the plugin instantly transforms your website into a fully multilingual platform.  
+GPTranslate brings the next generation of **AI-powered translation** to WordPress. Using advanced technologies like ChatGPT (GPT-5), DeepSeek, Claude, DeepL, Google Gemini, Google Cloud Translation and Google AI, the plugin instantly transforms your website into a fully multilingual platform.  
 
 Unlike traditional translation tools, GPTranslate features an autonomous **AI Agent Crawler™** that scans every page, detects visible and hidden text, metadata, slugs, attributes, and automatically translates everything into your selected languages.
 
@@ -66,7 +66,10 @@ Supports 'GPT-5', 'GPT-4', 'GPT-3.5' models (Requires a ChatGPT plan)
 📌 DeepSeek integration™
 Requires a DeepSeek plan
 
-📌 Google Gemini and Cloud Translation integration™
+📌 Claude integration™
+Requires a Claude plan
+
+📌 Google Gemini, DeepL and Google Cloud Translation integration™
 Starts with a free tier
 
 📌 Google AI Integration™
@@ -147,8 +150,11 @@ A fully automated system that:
 ### 🤖 ChatGPT Integration  
 Supports GPT-5, GPT-4 and GPT-3.5 models for natural, human-like translations.
 
-### ⚡ DeepSeek Integration  
+### ⚡ DeepSeek and Claude Integration  
 High-performance, ultra-efficient AI translation engine.
+
+### ⚡ DeepL integration  
+Ultra fast and high quality AI translation engine.
 
 ### 🌗 Google Gemini and Google Cloud Translation Integration  
 Advanced translation quality with access to Google’s free tier.
@@ -203,7 +209,7 @@ Upload the GPTranslate plugin to your blog. Activate it, then configure settings
 == Frequently Asked Questions ==
 
 = 1. Does GPTranslate use AI to translate WordPress automatically? =
-Yes. GPTranslate uses ChatGPT, DeepSeek, Gemini, Google Cloud Translation and Google AI to automatically translate pages, posts, WooCommerce products, menus, widgets, shortcodes and metadata.
+Yes. GPTranslate uses ChatGPT, DeepSeek, Gemini, Google Cloud Translation, Claude, DeepL and Google AI to automatically translate pages, posts, WooCommerce products, menus, widgets, shortcodes and metadata.
 
 = 2. Will it translate URLs, slugs and SEO metadata? =
 Yes. GPTranslate automatically translates URL slugs, meta titles, descriptions, canonical URLs, hreflang tags and all SEO-critical fields.
@@ -212,7 +218,7 @@ Yes. GPTranslate automatically translates URL slugs, meta titles, descriptions, 
 Yes. It works with any builder or theme because it processes the final rendered HTML.
 
 = 4. Does GPTranslate offer better translations than Google Translate or GTranslate? =
-Yes. GPTranslate uses modern AI models such as ChatGPT, DeepSeek and Gemini, which produce far more natural and accurate translations.
+Yes. GPTranslate uses modern AI models such as ChatGPT, DeepSeek, Claude, DeepL and Gemini, which produce far more natural and accurate translations.
 
 = 5. Is there a free translation option with no limits? =
 Yes. Google AI offers unlimited free usage, allowing you to translate entire websites at zero cost.
@@ -242,6 +248,21 @@ Yes. GPTranslate does not use cookies and is fully GDPR-compliant.
 
 
 == Changelog ==
+
+= 2.25 =
+* Added: DeepL integration as a new AI translation provider
+* Added: Claude integration as a new AI translation provider
+* Added: Austrian German alternative flag for German language selector
+* Added: Form action URL rewriting support for POST forms in page link rewriting system (client-side and server-side)
+* Added: First-pass form action alias replacement after translation save, matching behavior already in place for anchor links
+* Changed: Update for Wordpress 7
+* Fixed: Server-side replacement algorithm for short words to prevent incorrect partial matches inside longer words
+* Fixed: Client-side translation skipping FontAwesome and other icon elements when 'i' tag is listed in formatting tags to remove, preventing icon removal
+* Fixed: Client-side inner excluded words auto-wrap not applied correctly within nested elements
+* Fixed: Percent-encoded UTF-8 characters in translated URL aliases not decoded correctly in server-side and client-side link rewriting (e.g. %C3%BC instead of ü)
+* Fixed: Server-side form action replacement failing in subfolder installations due to base path mismatch in relative URL lookup
+* Fixed: Language not detected and not switched when server-side translations language switching mode is set to 'storage' and 'Always detect auto-translated language' option is active simultaneously — storage value now correctly takes precedence
+* Fixed: Missing Punjabi flag icon (pa.gif)
 
 = 2.24 =
 * Added: Test button for ChatGPT API key validation directly from plugin settings

@@ -28,6 +28,14 @@ add_action ( 'template_redirect', function () {
 		return $text;
 	}
 	
+	// Normalizza senza trim per preservare spazi iniziali/finali (utile per SimpleHTMLDOM).
+	function normalizeTextNoTrim($text) {
+		$text = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+		$text = str_replace(["\xC2\xA0", "\n", "\r", "\t"], ' ', $text); // NBSP e spazi strani
+		$text = preg_replace('/\s+/u', ' ', $text); // spazi multipli -> singolo spazio
+		return $text;
+	}
+	
 	ob_start ( function ($html) use ($uri, $settings) {
 		global $wpdb;
 
@@ -107,7 +115,7 @@ add_action ( 'template_redirect', function () {
 		
 		// Store settings for keep context flatten tags
 		$flattenInnerFormattingTags = isset($settings['flatten_inner_formatting_tags']) ? $settings['flatten_inner_formatting_tags'] : 0;
-		$flattenInnerFormattingTagsToRemove = isset($settings['flatten_inner_formatting_tags_to_remove']) ? explode(',', $settings['flatten_inner_formatting_tags_to_remove']) : explode(',', 'strong,em,u,b,i,span');
+		$flattenInnerFormattingTagsToRemove = isset($settings['flatten_inner_formatting_tags_to_remove']) ? explode(',', $settings['flatten_inner_formatting_tags_to_remove']) : explode(',', 'strong,em,u,b,i');
 		$wrapExcludedWords = isset($settings['wrap_excluded_words']) ? $settings['wrap_excluded_words'] : 0;
 		
 		if (!empty($settings['rewrite_page_links']) && !empty($settings['rewrite_language_url']) && !empty($settings['rewrite_language_alias'])) {
@@ -131,57 +139,15 @@ add_action ( 'template_redirect', function () {
 						if (empty($translatedAlias)) continue;
 						
 						$translatedAlias = gpt_trailingslashit_url($translatedAlias);
+
+						// First pass: use decoded pagelink and alias as key (DB stores decoded UTF-8)
+						$translatedAliasesMap[$pagelink] = $translatedAlias;
 						
-						// ENCODE ABSOLUTE URL
-						$encodedPagelink = $pagelink;
-						$parsedUrl = parse_url($pagelink);
-						if (isset($parsedUrl['path'])) {
-							$pathParts = explode('/', $parsedUrl['path']);
-							$encodedParts = array_map('rawurlencode', $pathParts);
-							$encodedPath = implode('/', $encodedParts);
-							
-							$encodedPagelink = $parsedUrl['scheme'] . '://' . $parsedUrl['host'];
-							$encodedPagelink .= $encodedPath;
-							if (isset($parsedUrl['query'])) {
-								$encodedPagelink .= '?' . $parsedUrl['query'];
-							}
-							if (isset($parsedUrl['fragment'])) {
-								$encodedPagelink .= '#' . $parsedUrl['fragment'];
-							}
-						}
-						
-						// ENCODE TRANSLATED ALIAS
-						$parsedAlias = parse_url($translatedAlias);
-						$encodedAlias = $translatedAlias;
-						
-						if (isset($parsedAlias['path'])) {
-							$pathParts = explode('/', $parsedAlias['path']);
-							$encodedParts = array_map('rawurlencode', $pathParts);
-							$encodedPath = implode('/', $encodedParts);
-							
-							$encodedAlias = $parsedAlias['scheme'] . '://' . $parsedAlias['host'];
-							$encodedAlias .= $encodedPath;
-							if (isset($parsedAlias['query'])) {
-								$encodedAlias .= '?' . $parsedAlias['query'];
-							}
-							if (isset($parsedAlias['fragment'])) {
-								$encodedAlias .= '#' . $parsedAlias['fragment'];
-							}
-						}
-						
-						// First pass, check in absolute URLs
-						$translatedAliasesMap[$encodedPagelink] = $encodedAlias;
-						
-						// Second pass, check in relative URLs (pathname)
+						// Second pass: use decoded relative path as key
 						$relativePath = str_replace($parsedRoot, '/', $pagelink);
 						$relativePath = parse_url($relativePath, PHP_URL_PATH);
 						if ($relativePath) {
-							// Encode the relative path
-							$pathParts = explode('/', $relativePath);
-							$encodedParts = array_map('rawurlencode', $pathParts);
-							$encodedRelativePath = implode('/', $encodedParts);
-							
-							$translatedAliasesRelativeMap[$encodedRelativePath] = $encodedAlias;
+							$translatedAliasesRelativeMap[gpt_trailingslashit_url($relativePath)] = $translatedAlias;
 						}
 					}
 				}
@@ -208,6 +174,14 @@ add_action ( 'template_redirect', function () {
 					while ($prev !== $html) {
 						$prev = $html;
 						$html = preg_replace_callback($pattern, function ($m) {
+							// Preserva elementi che contengono form elements o media (select, input, textarea, button, img, ecc.)
+							if (preg_match('/<(select|input|textarea|button|option|optgroup|fieldset|datalist|output|label|form|img|video|audio|canvas|svg|iframe)[\s>\/]/i', $m[3])) {
+								return $m[0]; // restituisci il tag originale intatto
+							}
+							// Preserva elementi vuoti (es. <i> FontAwesome/icon fonts)
+							if (trim(str_replace(['&nbsp;', "\xc2\xa0", "\xa0"], '', strip_tags($m[3]))) === '') {
+								return $m[0];
+							}
 							// tieni SOLO il testo interno (se dentro c’è altro HTML lo butta via)
 							$inner = strip_tags($m[3]);
 							return $inner;
@@ -271,19 +245,23 @@ add_action ( 'template_redirect', function () {
 						if ($matchQuotes) {
 							$segment = str_ireplace ( '"', "'", $segment );
 						}
+						// Normalize once without trimming to preserve spaces between nodes
+						$segment = normalizeTextNoTrim($segment);
 						foreach ( $translations as $originalText => $translatedText ) {
 							$originalText = normalizeText($originalText);
-							$segment = normalizeText($segment);
 							
 							$prevSegment = $segment;
-							if ($caseInsensitive) {
-								$segment = str_ireplace ( trim ( $originalText ), $translatedText, $segment );
+							if ($wrapExcludedWords) {
+								// Use word boundaries to avoid sub-replacing inside already translated words
+								$pattern = '/(?<!\w)' . preg_quote(trim($originalText), '/') . '(?!\w)/' . ($caseInsensitive ? 'ui' : 'u');
+								$segment = preg_replace($pattern, $translatedText, $segment);
 							} else {
-								$segment = str_replace ( trim ( $originalText ), $translatedText, $segment );
-							}
-							// Break out of the loop if a replacement occurred, only if auto wrapping for excluded words is disabled
-							if ($segment !== $prevSegment && !$wrapExcludedWords) {
-								break;
+								// Use word boundaries to avoid sub-replacing inside already translated words
+								$pattern = '/(?<!\w)' . preg_quote(trim($originalText), '/') . '(?!\w)/' . ($caseInsensitive ? 'ui' : 'u');
+								$segment = preg_replace($pattern, $translatedText, $segment);
+								if ($segment !== $prevSegment) {
+									break;
+								}
 							}
 						}
 					}
@@ -426,7 +404,7 @@ add_action ( 'template_redirect', function () {
 							$href = $matches[3];
 							
 							// Decode href attribute to match database entries
-							$decodedHref = html_entity_decode($href, ENT_QUOTES, 'UTF-8');
+							$decodedHref = rawurldecode(html_entity_decode($href, ENT_QUOTES, 'UTF-8'));
 
 							// Extract hash/fragment if present
 							$hashFragment = '';
@@ -478,6 +456,107 @@ add_action ( 'template_redirect', function () {
 						},
 					$html
 				);
+
+				// Replace form action URLs: add language prefix and apply translated aliases
+				if (!empty($settings['rewrite_form_actions'])) {
+					$siteUrl = trailingslashit(get_site_url());
+					$siteHost = parse_url($siteUrl, PHP_URL_HOST);
+					$knownLangs = (isset($settings['languages']) && is_array($settings['languages'])) ? array_map('strtolower', $settings['languages']) : [$originalLang, $translatedLang];
+					$html = preg_replace_callback(
+						'/<form\s+([^>]*\s)?action\s*=\s*(["\'])(.*?)\2([^>]*)>/i',
+						function($matches) use ($translatedAliasesMap, $translatedAliasesRelativeMap, $settings, $translatedLang, $siteUrl, $siteHost, $knownLangs) {
+							$fullTag = $matches[0];
+							$quote = $matches[2];
+							$action = $matches[3];
+
+							$decodedAction = rawurldecode(html_entity_decode($action, ENT_QUOTES, 'UTF-8'));
+
+							// Skip anchors, mailto, tel, javascript, .php endpoints
+							if (preg_match('/^(mailto:|tel:|javascript:|#)/i', $decodedAction)) return $fullTag;
+							if (preg_match('/\.php($|\?|\#)/i', $decodedAction)) return $fullTag;
+
+							// Skip external URLs
+							if (preg_match('/^https?:\/\//i', $decodedAction)) {
+								$actionHost = parse_url($decodedAction, PHP_URL_HOST);
+								if ($actionHost !== $siteHost) return $fullTag;
+							}
+
+							// Extract query string
+							$queryString = '';
+							if ($settings['ignore_querystring'] == 1 && strpos($decodedAction, '?') !== false) {
+								$parts = explode('?', $decodedAction, 2);
+								$decodedAction = $parts[0];
+								$queryString = '?' . $parts[1];
+							}
+							$originalActionFull = $decodedAction . $queryString;
+
+							// Extract relative path
+							$actionPath = $decodedAction;
+							$isAbsolute = false;
+							if (preg_match('/^https?:\/\//i', $actionPath)) {
+								$isAbsolute = true;
+								$actionPath = parse_url($actionPath, PHP_URL_PATH) ?: '/';
+							}
+
+							// Split path and determine language index
+							$pathParts = explode('/', $actionPath);
+							$langIndex = 1;
+							if (isset($pathParts[$langIndex]) && $pathParts[$langIndex] === 'index.php') {
+								$langIndex = 2;
+							}
+							if (!empty($settings['subfolder_installation'])) {
+								$langIndex = 2;
+							}
+
+							// Check if already has a language prefix, replace or insert
+							if (isset($pathParts[$langIndex]) && in_array(strtolower($pathParts[$langIndex]), $knownLangs)) {
+								$pathParts[$langIndex] = $translatedLang;
+							} else {
+								array_splice($pathParts, $langIndex, 0, [$translatedLang]);
+							}
+
+							// Rebuild path
+							$rebuiltPath = '/' . implode('/', array_filter($pathParts, function($p) { return $p !== ''; }));
+							$rebuiltPath = gpt_trailingslashit_url($rebuiltPath);
+
+							// Rebuild full URL if original was absolute
+							$computedAction = $isAbsolute ? (rtrim($siteUrl, '/') . $rebuiltPath) : $rebuiltPath;
+							$computedAction = gpt_trailingslashit_url($computedAction);
+
+							// Try alias match
+							$translatedAlias = null;
+							if (!empty($translatedAliasesMap) || !empty($translatedAliasesRelativeMap)) {
+								if (isset($translatedAliasesMap[$computedAction])) {
+									$translatedAlias = $translatedAliasesMap[$computedAction];
+								} elseif (isset($translatedAliasesRelativeMap[$rebuiltPath])) {
+									$translatedAlias = $translatedAliasesRelativeMap[$rebuiltPath];
+								} elseif (!$isAbsolute && !empty($settings['subfolder_installation'])) {
+									// Fallback: form action is relative and includes subfolder path
+									// Map keys strip the subfolder, so retry after stripping it
+									$siteBasePath = rtrim(parse_url(rtrim($siteUrl, '/'), PHP_URL_PATH) ?: '', '/');
+									if ($siteBasePath !== '' && strpos($rebuiltPath, $siteBasePath . '/') === 0) {
+										$rebuiltPathNoSubfolder = substr($rebuiltPath, strlen($siteBasePath));
+										if (isset($translatedAliasesRelativeMap[$rebuiltPathNoSubfolder])) {
+											$translatedAlias = $translatedAliasesRelativeMap[$rebuiltPathNoSubfolder];
+										}
+									}
+								}
+							}
+
+							$finalAction = $translatedAlias ? ($translatedAlias . $queryString) : ($computedAction . $queryString);
+
+							if (strpos($fullTag, 'data-originalaction') === false) {
+								$dataAttr = ' data-originalaction=' . $quote . htmlspecialchars($originalActionFull, ENT_QUOTES, 'UTF-8') . $quote;
+								$newTag = str_ireplace('<form ', '<form' . $dataAttr . ' ', $fullTag);
+								$newTag = str_ireplace('action=' . $quote . $action . $quote, 'action=' . $quote . htmlspecialchars($finalAction, ENT_QUOTES, 'UTF-8') . $quote, $newTag);
+								return $newTag;
+							} else {
+								return str_ireplace('action=' . $quote . $action . $quote, 'action=' . $quote . htmlspecialchars($finalAction, ENT_QUOTES, 'UTF-8') . $quote, $fullTag);
+							}
+						},
+						$html
+					);
+				} // end rewrite_form_actions
 			}
 		} elseif ($settings ['serverside_translations_method'] == 'domdocument') {
 			// Solution 2: classic DOMDocument approach, effective but could cause closing tags and encoding issues
@@ -521,9 +600,26 @@ add_action ( 'template_redirect', function () {
 							$toReplace = array_reverse($toReplace);
 							
 							foreach ($toReplace as $node) {
+								// Preserva elementi vuoti (es. <i> FontAwesome/icon fonts)
+								if (trim(str_replace(['&nbsp;', "\xc2\xa0", "\xa0"], '', $node->textContent)) === '') {
+									continue;
+								}
+								// Preserva elementi che contengono form elements (select, input, textarea, button, ecc.)
+								$interactiveTags = ['select', 'input', 'textarea', 'button', 'option', 'optgroup', 'fieldset', 'datalist', 'output', 'label', 'form', 'img', 'video', 'audio', 'canvas', 'svg', 'iframe'];
+								$hasInteractive = false;
+								foreach ($interactiveTags as $iTag) {
+									if ($node->getElementsByTagName($iTag)->length > 0) {
+										$hasInteractive = true;
+										break;
+									}
+								}
+								if ($hasInteractive) {
+									continue;
+								}
+
 								$text = $node->textContent; // prende il testo "visibile" (quello che vuoi)
 								$textNode = $dom->createTextNode($text);
-								
+
 								if ($node->parentNode) {
 									$node->parentNode->replaceChild($textNode, $node);
 								}
@@ -612,23 +708,28 @@ add_action ( 'template_redirect', function () {
 							continue;
 					}
 					
+					$originalTextContent = $textNode->nodeValue;
 					$textContent = $textNode->nodeValue;
 					if ($matchQuotes) {
 						$textContent = str_ireplace ( '"', "'", $textContent );
 					}
+					// Normalize once without trimming to preserve spaces between nodes
+					$textContent = normalizeTextNoTrim($textContent);
 					foreach ( $translationsArray as $originalText => $translatedText ) {
 						$originalText = normalizeText($originalText);
-						$textContent = normalizeText($textContent);
-						
+
 						$prevTextContent = $textContent; // Save the current state
-						if ($caseInsensitive) {
-							$textContent = str_ireplace ( trim ( $originalText ), $translatedText, $textContent );
+						if ($wrapExcludedWords) {
+							// Use word boundaries to avoid sub-replacing inside already translated words
+							$pattern = '/(?<!\w)' . preg_quote(trim($originalText), '/') . '(?!\w)/' . ($caseInsensitive ? 'ui' : 'u');
+							$textContent = preg_replace($pattern, $translatedText, $textContent);
 						} else {
-							$textContent = str_replace ( trim ( $originalText ), $translatedText, $textContent );
-						}
-						// Break out of the loop if a replacement occurred, only if auto wrapping for excluded words is disabled
-						if ($textContent !== $prevTextContent && !$wrapExcludedWords) {
-							break;
+							// Use word boundaries to avoid sub-replacing inside already translated words
+							$pattern = '/(?<!\w)' . preg_quote(trim($originalText), '/') . '(?!\w)/' . ($caseInsensitive ? 'ui' : 'u');
+							$textContent = preg_replace($pattern, $translatedText, $textContent);
+							if ($textContent !== $prevTextContent) {
+								break;
+							}
 						}
 					}
 					$textNode->nodeValue = $textContent;
@@ -641,8 +742,8 @@ add_action ( 'template_redirect', function () {
 						$href = $linkNode->getAttribute('href');
 						
 						// Decode href attribute (WordPress-style, KEEP trailing slash)
-						$decodedHref = html_entity_decode($href, ENT_QUOTES, 'UTF-8');
-						
+						$decodedHref = rawurldecode(html_entity_decode($href, ENT_QUOTES, 'UTF-8'));
+
 						// Extract hash/fragment if present
 						$hashFragment = '';
 						if (strpos($decodedHref, '#') !== false) {
@@ -682,7 +783,84 @@ add_action ( 'template_redirect', function () {
 						}
 					}
 				}
-				
+
+				// Replace form action URLs: add language prefix and apply translated aliases
+				if (!empty($settings['rewrite_form_actions'])) {
+					$siteUrl = trailingslashit(get_site_url());
+					$siteHost = parse_url($siteUrl, PHP_URL_HOST);
+					$knownLangs = (isset($settings['languages']) && is_array($settings['languages'])) ? array_map('strtolower', $settings['languages']) : [$originalLang, $translatedLang];
+					$formNodes = $xpath->query('//form[@action]');
+					foreach ($formNodes as $formNode) {
+						$action = $formNode->getAttribute('action');
+						$decodedAction = rawurldecode(html_entity_decode($action, ENT_QUOTES, 'UTF-8'));
+
+						// Skip non-rewritable actions
+						if (preg_match('/^(mailto:|tel:|javascript:|#)/i', $decodedAction)) continue;
+						if (preg_match('/\.php($|\?|\#)/i', $decodedAction)) continue;
+						if (preg_match('/^https?:\/\//i', $decodedAction) && parse_url($decodedAction, PHP_URL_HOST) !== $siteHost) continue;
+
+						$queryString = '';
+						if ($settings['ignore_querystring'] == 1 && strpos($decodedAction, '?') !== false) {
+							$parts = explode('?', $decodedAction, 2);
+							$decodedAction = $parts[0];
+							$queryString = '?' . $parts[1];
+						}
+						$originalActionFull = $decodedAction . $queryString;
+
+						// Extract relative path
+						$actionPath = $decodedAction;
+						$isAbsolute = false;
+						if (preg_match('/^https?:\/\//i', $actionPath)) {
+							$isAbsolute = true;
+							$actionPath = parse_url($actionPath, PHP_URL_PATH) ?: '/';
+						}
+
+						// Add/replace language prefix
+						$pathParts = explode('/', $actionPath);
+						$langIndex = 1;
+						if (isset($pathParts[$langIndex]) && $pathParts[$langIndex] === 'index.php') $langIndex = 2;
+						if (!empty($settings['subfolder_installation'])) $langIndex = 2;
+
+						if (isset($pathParts[$langIndex]) && in_array(strtolower($pathParts[$langIndex]), $knownLangs)) {
+							$pathParts[$langIndex] = $translatedLang;
+						} else {
+							array_splice($pathParts, $langIndex, 0, [$translatedLang]);
+						}
+
+						$rebuiltPath = '/' . implode('/', array_filter($pathParts, function($p) { return $p !== ''; }));
+						$rebuiltPath = gpt_trailingslashit_url($rebuiltPath);
+						$computedAction = $isAbsolute ? (rtrim($siteUrl, '/') . $rebuiltPath) : $rebuiltPath;
+						$computedAction = gpt_trailingslashit_url($computedAction);
+
+						// Try alias match
+						$translatedAlias = null;
+						if (!empty($translatedAliasesMap) || !empty($translatedAliasesRelativeMap)) {
+							if (isset($translatedAliasesMap[$computedAction])) {
+								$translatedAlias = $translatedAliasesMap[$computedAction];
+							} elseif (isset($translatedAliasesRelativeMap[$rebuiltPath])) {
+								$translatedAlias = $translatedAliasesRelativeMap[$rebuiltPath];
+							} elseif (!$isAbsolute && !empty($settings['subfolder_installation'])) {
+								// Fallback: form action is relative and includes subfolder path
+								// Map keys strip the subfolder, so retry after stripping it
+								$siteBasePath = rtrim(parse_url(rtrim($siteUrl, '/'), PHP_URL_PATH) ?: '', '/');
+								if ($siteBasePath !== '' && strpos($rebuiltPath, $siteBasePath . '/') === 0) {
+									$rebuiltPathNoSubfolder = substr($rebuiltPath, strlen($siteBasePath));
+									if (isset($translatedAliasesRelativeMap[$rebuiltPathNoSubfolder])) {
+										$translatedAlias = $translatedAliasesRelativeMap[$rebuiltPathNoSubfolder];
+									}
+								}
+							}
+						}
+
+						$finalAction = $translatedAlias ? ($translatedAlias . $queryString) : ($computedAction . $queryString);
+
+						if (!$formNode->hasAttribute('data-originalaction')) {
+							$formNode->setAttribute('data-originalaction', $originalActionFull);
+						}
+						$formNode->setAttribute('action', $finalAction);
+					}
+				}
+
 				// Check if also images 'alt' are enabled to be translated
 				if (! empty ( $settings['translate_altimages'] )) {
 					$imgNodesAlt = $xpath->query ( '//img[@alt]' );
@@ -856,20 +1034,35 @@ add_action ( 'template_redirect', function () {
 				return false;
 			}
 			
+			// Helper: checks if $node is inside (or is) any of the specified tags.
+			function nodeIsInsideTags($node, $tagNames) {
+				$tagNames = array_map('strtolower', $tagNames);
+				while ($node !== null) {
+					$tag = strtolower($node->tag ?? '');
+					if (in_array($tag, $tagNames, true)) {
+						return true;
+					}
+					$node = $node->parent;
+				}
+				return false;
+			}
+			
 			// Recursive function to process all text nodes.
 			function processTextNodes($node, $excludedNodes, $translationsArray, $caseInsensitive, $matchQuotes) {
 				if ($node->tag === 'text') {
-					if (! nodeIsInsideExcluded($node, $excludedNodes) && trim($node->innertext) && $node->innertext != "\t") {
+					if (! nodeIsInsideExcluded($node, $excludedNodes) && ! nodeIsInsideTags($node, ['script', 'style', 'noscript']) && trim($node->innertext) && $node->innertext != "\t") {
 						$text = $node->innertext;
 						if ($matchQuotes) {
 							$text = str_ireplace('"', "'", $text);
 						}
 						
+						// Normalize once to avoid stripping spaces added by replacements
+						$text = normalizeTextNoTrim($text);
+						
 						// Apply translations without overriding longer translations
 						$processedParts = [];
 						foreach ($translationsArray as $originalText => $translatedText) {
 							$originalText = normalizeText($originalText);
-							$text = normalizeText($text);
 							
 							if ($caseInsensitive) {
 								$text = preg_replace_callback(
@@ -942,6 +1135,22 @@ add_action ( 'template_redirect', function () {
 							if (!empty($found)) {
 								for ($i = count($found) - 1; $i >= 0; $i--) {
 									$n = $found[$i];
+									// Preserva elementi vuoti (es. <i> FontAwesome/icon fonts)
+									if (trim(str_replace(['&nbsp;', "\xc2\xa0", "\xa0"], '', $n->plaintext)) === '') {
+										continue;
+									}
+									// Preserva elementi che contengono form elements (select, input, textarea, button, ecc.)
+									$interactiveTags = ['select', 'input', 'textarea', 'button', 'option', 'optgroup', 'fieldset', 'datalist', 'output', 'label', 'form', 'img', 'video', 'audio', 'canvas', 'svg', 'iframe'];
+									$hasInteractive = false;
+									foreach ($interactiveTags as $iTag) {
+										if (!empty($n->find($iTag))) {
+											$hasInteractive = true;
+											break;
+										}
+									}
+									if ($hasInteractive) {
+										continue;
+									}
 									$n->outertext = $n->plaintext;
 								}
 							}
@@ -989,7 +1198,7 @@ add_action ( 'template_redirect', function () {
 						$href = $linkNode->href;
 						
 						// Decode href attribute (WordPress-style, KEEP trailing slash)
-						$decodedHref = html_entity_decode($href, ENT_QUOTES, 'UTF-8');
+						$decodedHref = rawurldecode(html_entity_decode($href, ENT_QUOTES, 'UTF-8'));
 
 						// Extract hash/fragment if present
 						$hashFragment = '';
@@ -1031,7 +1240,83 @@ add_action ( 'template_redirect', function () {
 						}
 					}
 				}
-				
+
+				// Replace form action URLs: add language prefix and apply translated aliases
+				if (!empty($settings['rewrite_form_actions'])) {
+					$siteUrl = trailingslashit(get_site_url());
+					$siteHost = parse_url($siteUrl, PHP_URL_HOST);
+					$knownLangs = (isset($settings['languages']) && is_array($settings['languages'])) ? array_map('strtolower', $settings['languages']) : [$originalLang, $translatedLang];
+					foreach ($htmlObj->find('form[action]') as $formNode) {
+						$action = $formNode->action;
+						$decodedAction = rawurldecode(html_entity_decode($action, ENT_QUOTES, 'UTF-8'));
+
+						// Skip non-rewritable actions
+						if (preg_match('/^(mailto:|tel:|javascript:|#)/i', $decodedAction)) continue;
+						if (preg_match('/\.php($|\?|\#)/i', $decodedAction)) continue;
+						if (preg_match('/^https?:\/\//i', $decodedAction) && parse_url($decodedAction, PHP_URL_HOST) !== $siteHost) continue;
+
+						$queryString = '';
+						if ($settings['ignore_querystring'] == 1 && strpos($decodedAction, '?') !== false) {
+							$parts = explode('?', $decodedAction, 2);
+							$decodedAction = $parts[0];
+							$queryString = '?' . $parts[1];
+						}
+						$originalActionFull = $decodedAction . $queryString;
+
+						// Extract relative path
+						$actionPath = $decodedAction;
+						$isAbsolute = false;
+						if (preg_match('/^https?:\/\//i', $actionPath)) {
+							$isAbsolute = true;
+							$actionPath = parse_url($actionPath, PHP_URL_PATH) ?: '/';
+						}
+
+						// Add/replace language prefix
+						$pathParts = explode('/', $actionPath);
+						$langIndex = 1;
+						if (isset($pathParts[$langIndex]) && $pathParts[$langIndex] === 'index.php') $langIndex = 2;
+						if (!empty($settings['subfolder_installation'])) $langIndex = 2;
+
+						if (isset($pathParts[$langIndex]) && in_array(strtolower($pathParts[$langIndex]), $knownLangs)) {
+							$pathParts[$langIndex] = $translatedLang;
+						} else {
+							array_splice($pathParts, $langIndex, 0, [$translatedLang]);
+						}
+
+						$rebuiltPath = '/' . implode('/', array_filter($pathParts, function($p) { return $p !== ''; }));
+						$rebuiltPath = gpt_trailingslashit_url($rebuiltPath);
+						$computedAction = $isAbsolute ? (rtrim($siteUrl, '/') . $rebuiltPath) : $rebuiltPath;
+						$computedAction = gpt_trailingslashit_url($computedAction);
+
+						// Try alias match
+						$translatedAlias = null;
+						if (!empty($translatedAliasesMap) || !empty($translatedAliasesRelativeMap)) {
+							if (isset($translatedAliasesMap[$computedAction])) {
+								$translatedAlias = $translatedAliasesMap[$computedAction];
+							} elseif (isset($translatedAliasesRelativeMap[$rebuiltPath])) {
+								$translatedAlias = $translatedAliasesRelativeMap[$rebuiltPath];
+							} elseif (!$isAbsolute && !empty($settings['subfolder_installation'])) {
+								// Fallback: form action is relative and includes subfolder path
+								// Map keys strip the subfolder, so retry after stripping it
+								$siteBasePath = rtrim(parse_url(rtrim($siteUrl, '/'), PHP_URL_PATH) ?: '', '/');
+								if ($siteBasePath !== '' && strpos($rebuiltPath, $siteBasePath . '/') === 0) {
+									$rebuiltPathNoSubfolder = substr($rebuiltPath, strlen($siteBasePath));
+									if (isset($translatedAliasesRelativeMap[$rebuiltPathNoSubfolder])) {
+										$translatedAlias = $translatedAliasesRelativeMap[$rebuiltPathNoSubfolder];
+									}
+								}
+							}
+						}
+
+						$finalAction = $translatedAlias ? ($translatedAlias . $queryString) : ($computedAction . $queryString);
+
+						if (!isset($formNode->{'data-originalaction'})) {
+							$formNode->{'data-originalaction'} = $originalActionFull;
+						}
+						$formNode->action = $finalAction;
+					}
+				}
+
 				// Check if also images 'alt' are enabled to be translated
 				if (! empty($settings['translate_altimages'])) {
 					foreach ($htmlObj->find('img[alt]') as $imgNode) {

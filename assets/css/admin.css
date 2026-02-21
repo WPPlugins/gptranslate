@@ -158,6 +158,10 @@ form.form-filter-container {
 	position: relative;
 }
 
+div.right-filter-container input[type="submit"] {
+	margin: 0 1px;
+}
+
 .translations-container {
 	max-width: 100%;
 	padding: 1rem;
@@ -171,12 +175,13 @@ form.form-filter-container {
 }
 
 #search-input {
-	min-width: 300px;	
+	min-width: 300px;
+	margin-right: 2px;
 }
 
 #search-input+button,
 #search-input+button+button {
-	margin-right: 1px;
+	margin-right: 2px;
 }
 
 /* Card */
@@ -652,6 +657,7 @@ div.wrap:has(#notranslations-notice) .button-warning.button-crawler {
 #btn_test_apikey {
   margin: 4px 0 0 1px;
   vertical-align: middle;
+  background: #f6f7f7;
 }
 #btn_test_apikey:disabled {
   opacity: 0.7;
@@ -683,4 +689,115 @@ div.wrap:has(#notranslations-notice) .button-warning.button-crawler {
   border: 1px solid #f5c6cb;
   max-width: 500px;
   word-break: break-word;
+}
+
+.gpt-drag-over-before {
+  border-top: 3px solid #2271b1;
+  box-shadow: 0 -2px 6px rgba(34, 113, 177, 0.35);
+}
+.gpt-drag-over-after {
+  border-bottom: 3px solid #2271b1;
+  box-shadow: 0 2px 6px rgba(34, 113, 177, 0.35);
+}
+
+/* Targetta ogni body che ha una classe 'branch-' seguita da un numero >= 7 */
+body[class*="branch-7"] .wrapper:has(> label:first-child > input:checked)::after,
+body[class*="branch-8"] .wrapper:has(> label:first-child > input:checked)::after,
+body[class*="branch-9"] .wrapper:has(> label:first-child > input:checked)::after {
+	color: #3858e9;
+}
+
+body[class*="branch-7"] .wrapper:has(> label:first-child > input:checked)::before,
+body[class*="branch-8"] .wrapper:has(> label:first-child > input:checked)::before,
+body[class*="branch-9"] .wrapper:has(> label:first-child > input:checked)::before {
+	background: #3858e9;
+}
+
+body[class*="branch-7"] table.form-table th.settings-label-separator,
+body[class*="branch-8"] table.form-table th.settings-label-separator,
+body[class*="branch-9"] table.form-table th.settings-label-separator  {
+    background: #3858e9;
+    border-left: 4px solid #3858e9;
+}
+
+body[class*="branch-7"] div.exportimportbtns,
+body[class*="branch-8"] div.exportimportbtns,
+body[class*="branch-9"] div.exportimportbtns {
+	margin-top: -50px;
+}
+
+
+body[class*="branch-7"] input[name="gptranslate_settings_file"],
+body[class*="branch-8"] input[name="gptranslate_settings_file"],
+body[class*="branch-9"] input[name="gptranslate_settings_file"],
+body[class*="branch-7"] input[name="import_file"],
+body[class*="branch-8"] input[name="import_file"],
+body[class*="branch-9"] input[name="import_file"] {
+    border: 1px solid #CCC;
+    border-radius: 4px;
+    padding-left: 5px;
+    padding: 8px;
+}
+
+body[class*="branch-7"] .gpt-label,
+body[class*="branch-8"] .gpt-label,
+body[class*="branch-9"] .gpt-label {
+	background-color: #3858e9;
+}
+
+body[class*="branch-7"].wp-core-ui .button-warning.button-crawler,
+body[class*="branch-8"].wp-core-ui .button-warning.button-crawler,
+body[class*="branch-9"].wp-core-ui .button-warning.button-crawler {
+	top: 50px;
+}
+
+body[class*="branch-7"] .bg-primary,
+body[class*="branch-8"] .bg-primary,
+body[class*="branch-9"] .bg-primary,
+body[class*="branch-7"] .btn-primary,
+body[class*="branch-8"] .btn-primary,
+body[class*="branch-9"] .btn-primary {
+	background-color: #3858e9;
+}
+
+body[class*="branch-7"] #btn_test_apikey span.dashicons,
+body[class*="branch-8"] #btn_test_apikey span.dashicons,
+body[class*="branch-9"] #btn_test_apikey span.dashicons {
+	line-height: normal;
+    margin-top: -1px;
+}
+
+body[class*="branch-7"] div.notice.notice-success,
+body[class*="branch-8"] div.notice.notice-success,
+body[class*="branch-9"] div.notice.notice-success {
+	border-top: 1px solid #4ab866;
+	border-right: 1px solid #4ab866;
+	border-bottom: 1px solid #4ab866;
+}
+
+body[class*="branch-7"] div.notice.notice-warning,
+body[class*="branch-8"] div.notice.notice-warning,
+body[class*="branch-9"] div.notice.notice-warning {
+	border-top: 1px solid #f0b849;
+	border-right: 1px solid #f0b849;
+	border-bottom: 1px solid #f0b849;
+}
+
+body[class*="branch-7"].wp-core-ui div.left-filter-container .button,
+body[class*="branch-8"].wp-core-ui div.left-filter-container .button,
+body[class*="branch-9"].wp-core-ui div.left-filter-container .button,
+body[class*="branch-7"].wp-core-ui div.right-filter-container .button,
+body[class*="branch-8"].wp-core-ui div.right-filter-container .button,
+body[class*="branch-9"].wp-core-ui div.right-filter-container .button  {
+	background: #f6f7f7;
+}
+
+body[class*="branch-7"] .form-table th,
+body[class*="branch-8"] .form-table th,
+body[class*="branch-9"] .form-table th {
+	border-left-color: #3858e9;
+}
+
+body[class*="branch-7"] input[name="exactmatch"]{
+	border: 1px solid #3858e9;
 }
