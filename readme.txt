@@ -3,7 +3,7 @@
 Tags: multilanguage, languages, indexing, ai, translations
 Tested up to: 7.0
 Requires PHP: 7.2
-Stable tag: 2.25
+Stable tag: 2.25.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -248,6 +248,10 @@ Yes. GPTranslate does not use cookies and is fully GDPR-compliant.
 
 
 == Changelog ==
+
+= 2.25.1 =
+* Fixed: Issue while reverting to original language for excluded words managed by dictionary
+* Fixed: Issue with spacing for excluded words managed by dictionary
 
 = 2.25 =
 * Added: DeepL integration as a new AI translation provider
