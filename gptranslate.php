@@ -4,7 +4,7 @@
  Plugin URI: https://gptranslate.storejextensions.org/
  Description: GPTranslate for Wordpress is the revolutionary multilanguage solution to automatically translate your Wordpress website thanks to the power of Artificial Intelligence like ChatGPT, Deepseek, Gemini,  Claude, DeepL and more. ⚠️GPTranslate FREE Mode active
  Author: JExtensions Store
- Version: 2.25.1
+ Version: 2.25.2
  Author URI: https://storejextensions.org
  License: GPLv2 or later
  License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -21,7 +21,7 @@ class GPTranslate {
     	return selected($current, $value, false);
     }
     
-    public static $pluginVersion = '2.25.1';
+    public static $pluginVersion = '2.25.2';
     
 	/**
 	 * Class constructor and settings inizializer with register_setting
@@ -32,7 +32,7 @@ class GPTranslate {
 		global $wpdb;
 		$this->table_name = $wpdb->prefix . 'gptranslate';
 
-		$this->version = '2.25.1';
+		$this->version = '2.25.2';
 		
 		$settings = get_option ( 'gptranslate_options', [ ] );
 
@@ -205,10 +205,14 @@ class GPTranslate {
 				}
 				
 				// If update is available, show the notice
-				if (isset($_SESSION['gptranslate_update_version']) && sanitize_text_field($_SESSION['gptranslate_update_version'])) {
-					add_action('admin_notices', function () {
+				$gpt_update_version = (isset($_SESSION['gptranslate_update_version']) && sanitize_text_field($_SESSION['gptranslate_update_version']))
+					? sanitize_text_field($_SESSION['gptranslate_update_version'])
+					: '';
+				session_write_close();
+				if ($gpt_update_version) {
+					add_action('admin_notices', function () use ($gpt_update_version) {
 						echo '<div class="notice notice-warning is-dismissible">';
-						echo '<p>An update for <strong><a href="https://storejextensions.org/extensions/gptranslate.html" target="_blank">GPTranslate</a></strong> is available. The new version <strong>' . esc_html(sanitize_text_field($_SESSION['gptranslate_update_version'])) . '</strong> can be downloaded from your reserved area if you have a valid subscription and license for the full version.</p>'; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotValidated
+						echo '<p>An update for <strong><a href="https://storejextensions.org/extensions/gptranslate.html" target="_blank">GPTranslate</a></strong> is available. The new version <strong>' . esc_html($gpt_update_version) . '</strong> can be downloaded from your reserved area if you have a valid subscription and license for the full version.</p>';
 						echo '</div>';
 					});
 				}
@@ -302,7 +306,9 @@ class GPTranslate {
 	            published tinyint NOT NULL DEFAULT '1',
 	            translate_date datetime DEFAULT NULL,
 	            translation_engine varchar(20) NOT NULL,
-	            PRIMARY KEY (id)
+	            PRIMARY KEY (id),
+	            INDEX idx_lookup (languageoriginal, languagetranslated, published, pagelink),
+	            INDEX idx_alias_lookup (languageoriginal, languagetranslated, published, translated_alias)
 	        	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;";
 
         require_once(ABSPATH . 'wp-admin/includes/upgrade.php');
@@ -329,6 +335,7 @@ class GPTranslate {
         		'serverside_translations_urldecode' => '1',
         		'serverside_translations_language_switching_mode' => 'url',
         		'serverside_translations_ignore_querystring' => '0',
+        		'serverside_translations_strip_querystring_params' => '',
         		'serverside_translations_urlencode_space' => '0',
         		'css_selector_serverside_leafnodes_excluded' => '',
         		'detect_current_language' => '0',
@@ -375,6 +382,7 @@ class GPTranslate {
         		'translations_export_format' => '.csv',
         		'ignore_querystring' => '0',
         		'enable_indexer' => '0',
+        		'lightweight_ajax_endpoint' => '0',
         		'storage_type' => 'session',
         		'subfolder_installation' => '0',
         		'alt_flags' => [],
@@ -419,7 +427,7 @@ class GPTranslate {
         if (get_option('gptranslate_options') === false) {
         	add_option('gptranslate_options', $default_options);
         }
-        
+
     }
 
     /**
@@ -1423,9 +1431,16 @@ class GPTranslate {
 		$encoded = $base64Encode($out);
 		
 		$ajaxEndpoint = esc_url_raw(rest_url('gptranslate/v1/request'));
-		
-		$inlineScript = 'var gptServerSideLink = "' . esc_js($ajaxEndpoint) . '";
+
+		$inlineScript = 'var gptServerSideLink = "' . esc_js($ajaxEndpoint) . '";';
+		if (!empty($settings['lightweight_ajax_endpoint'])) {
+			$lightweightEndpoint = esc_url_raw(plugin_dir_url(__FILE__) . 'ajax-handler.php');
+			$inlineScript .= '
+						 var gptServerSideLightLink = "' . esc_js($lightweightEndpoint) . '";';
+		}
+		$inlineScript .= '
 						 var gptApiKey = "' . esc_js(hash( 'sha256', get_site_url() )) . '";
+						 var gptAjaxSecret = "' . esc_js(hash('sha256', 'gptranslate')) . '";
 					     var gptLiveSite = "' . esc_js(get_site_url()) . '";
 					     var gptStorage = ' . ($settings['storage_type'] === 'session' ? 'window.sessionStorage' : 'window.localStorage') . ';
 					     var gptMaxTranslationsPerRequest = ' . (int)$settings['max_translations_per_request'] . ';

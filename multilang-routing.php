@@ -714,6 +714,7 @@ if (! is_admin ()) {
 
 			// Redirect to default language
 			$_SESSION ['gptranslate_redirected'] = $uri;
+			session_write_close();
 			wp_redirect ( home_url ( "/{$default_lang}{$uri}" ), 301 );
 			exit ();
 		} );
@@ -780,6 +781,7 @@ if (! is_admin ()) {
 						// Convert absolute local URL to relative
 						if (strpos($url, $parsed_site_url['scheme'] . '://' . $parsed_site_url['host']) === 0) {
 							$url = substr($url, strlen($parsed_site_url['scheme'] . '://' . $parsed_site_url['host']));
+							if ($url === '' || $url === false) { $url = '/'; }
 						}
 						
 						// Remove base path if present

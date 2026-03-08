@@ -89,6 +89,22 @@ add_action ( 'template_redirect', function () {
 			}
 		}
 
+		// Strip entire query string if any server-injected parameter is detected (e.g. q, fbclid)
+		// Acts as a conditional ignore_querystring=1 triggered by specific parameter names
+		if (!empty($settings['serverside_translations_strip_querystring_params']) && strpos($pageLink, '?') !== false) {
+			$stripParams = array_map('trim', explode(',', strtolower($settings['serverside_translations_strip_querystring_params'])));
+			$pageLinkQs = parse_url($pageLink, PHP_URL_QUERY);
+			if ($pageLinkQs) {
+				parse_str($pageLinkQs, $qsArgs);
+				foreach ($stripParams as $param) {
+					if (isset($qsArgs[$param])) {
+						$pageLink = strtok($pageLink, '?');
+						break;
+					}
+				}
+			}
+		}
+
 		if ( $settings ['serverside_translations_urlencode_space'] ) {
 			$pageLink = str_ireplace ( ' ', '%20', $pageLink );
 		}
@@ -97,11 +113,11 @@ add_action ( 'template_redirect', function () {
 		
 		if( $settings ['rewrite_language_url'] && $settings ['rewrite_language_alias'] ) {
 			$row = $wpdb->get_row ( $wpdb->prepare ( "SELECT pagelink, translations, alt_translations FROM {$wpdb->prefix}gptranslate" . // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-													 "\n WHERE ( pagelink = %s OR pagelink = %s OR translated_alias = %s OR translated_alias = %s) AND languageoriginal = %s AND languagetranslated = %s AND published = 1", 
+													 "\n WHERE ( pagelink = %s OR pagelink = %s OR translated_alias = %s OR translated_alias = %s) AND languageoriginal = %s AND languagetranslated = %s AND published = 1",
 													 rtrim($pageLink, '/'), rtrim($pageLink, '/') . '/', rtrim($pageLink, '/'), rtrim($pageLink, '/') . '/', $originalLang, $translatedLang ), ARRAY_A );
 		} else {
 			$row = $wpdb->get_row ( $wpdb->prepare ( "SELECT pagelink, translations, alt_translations FROM {$wpdb->prefix}gptranslate" . // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-	        		 								 "\n WHERE ( pagelink = %s OR pagelink = %s ) AND languageoriginal = %s AND languagetranslated = %s AND published = 1", 
+	        		 								 "\n WHERE ( pagelink = %s OR pagelink = %s ) AND languageoriginal = %s AND languagetranslated = %s AND published = 1",
 	        		 								 rtrim($pageLink, '/'), rtrim($pageLink, '/') . '/', $originalLang, $translatedLang ), ARRAY_A );
 		}
 
