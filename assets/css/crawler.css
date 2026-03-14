@@ -163,8 +163,96 @@
     font-size: 12px;
 }
 
-#crawler_dialog form.export-xml-sitemap {
+#crawler_dialog .sitemap-actions-wrapper {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 12px;
 	float: right;
+}
+
+#crawler_dialog form.export-xml-sitemap {
+	flex-shrink: 0;
+}
+
+#crawler_dialog .sitemap-url-section {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+
+#crawler_dialog .sitemap-url-label {
+	font-size: 12px;
+	font-weight: 600;
+	color: #495057;
+	white-space: nowrap;
+}
+
+#crawler_dialog .sitemap-url-input-group {
+	display: flex;
+	align-items: center;
+	gap: 0;
+}
+
+#crawler_dialog .sitemap-url-input {
+	width: 280px;
+	padding: 4px 8px;
+	font-size: 12px;
+	border: 1px solid #8c8f94;
+	border-radius: 4px 0 0 4px;
+	background: #fff;
+	color: #2271b1;
+	cursor: text;
+	height: 30px;
+	box-sizing: border-box;
+}
+
+#crawler_dialog .sitemap-url-input:focus {
+	border-color: #2271b1;
+	box-shadow: 0 0 0 1px #2271b1;
+	outline: none;
+}
+
+#crawler_dialog .sitemap-copy-btn,
+#crawler_dialog .sitemap-open-btn {
+	height: 30px;
+	min-width: 30px;
+	padding: 0 6px;
+	border-radius: 0;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	border-left: none;
+}
+
+#crawler_dialog .sitemap-open-btn {
+	border-radius: 0 4px 4px 0;
+}
+
+#crawler_dialog .sitemap-copy-btn .dashicons,
+#crawler_dialog .sitemap-open-btn .dashicons {
+	font-size: 16px;
+	width: 16px;
+	height: 16px;
+	line-height: 16px;
+}
+
+#crawler_dialog .sitemap-copy-btn.sitemap-copied {
+	background: #00a32a;
+	border-color: #00a32a;
+	color: #fff;
+}
+
+@media (max-width: 900px) {
+	#crawler_dialog .sitemap-actions-wrapper {
+		flex-direction: column;
+		align-items: flex-end;
+		gap: 8px;
+	}
+
+	#crawler_dialog .sitemap-url-input {
+		width: 200px;
+	}
 }
 
 div.text-muted.text-center {
@@ -437,7 +525,7 @@ div.flexbox-container-analysis {
     cursor: pointer;
     border-color: #198754;
     flex-shrink: 0;
-    background: #fff;
+	background: #fff;
 }
 
 /* Testo label */

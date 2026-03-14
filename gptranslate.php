@@ -4,7 +4,7 @@
  Plugin URI: https://gptranslate.storejextensions.org/
  Description: GPTranslate for Wordpress is the revolutionary multilanguage solution to automatically translate your Wordpress website thanks to the power of Artificial Intelligence like ChatGPT, Deepseek, Gemini,  Claude, DeepL and more. ⚠️GPTranslate FREE Mode active
  Author: JExtensions Store
- Version: 2.25.2
+ Version: 2.26
  Author URI: https://storejextensions.org
  License: GPLv2 or later
  License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -21,7 +21,7 @@ class GPTranslate {
     	return selected($current, $value, false);
     }
     
-    public static $pluginVersion = '2.25.2';
+    public static $pluginVersion = '2.26';
     
 	/**
 	 * Class constructor and settings inizializer with register_setting
@@ -32,15 +32,89 @@ class GPTranslate {
 		global $wpdb;
 		$this->table_name = $wpdb->prefix . 'gptranslate';
 
-		$this->version = '2.25.2';
+		$this->version = '2.26';
 		
 		$settings = get_option ( 'gptranslate_options', [ ] );
 
-		// Server-side plugin exclusion check for frontend pages
+		// Server-side plugin exclusion/inclusion check for frontend pages
 		if (! is_admin ()) {
+			$page_inclusions_raw = $settings ['page_inclusions'] ?? '';
 			$page_exclusions_raw = $settings ['page_exclusions'] ?? '';
 
-			if (! empty ( $page_exclusions_raw )) {
+			// If page_inclusions is set, it takes priority over page_exclusions
+			if (! empty ( $page_inclusions_raw )) {
+
+				// Normalize input: newlines -> commas, collapse multiple commas
+				$inclusion_patterns = explode ( ',', trim ( preg_replace ( '/,+/', ',', str_ireplace ( [
+						"\r",
+						"\n"
+				], ',', $page_inclusions_raw ) ), ',' ) );
+
+				// Normalize current request URI (PATH ONLY)
+				$request_uri = $_SERVER ['REQUEST_URI'] ?? '/';
+				$request_path = parse_url ( $request_uri, PHP_URL_PATH ) ?: '/';
+				$request_path = '/' . trim ( $request_path, '/' );
+
+				// Split path into segments
+				$path_segments = array_values ( array_filter ( explode ( '/', trim ( $request_path, '/' ) ) ) );
+
+				// Remove subfolder installation segment if configured
+				if (! empty ( $settings ['subfolder_installation'] ) && ! empty ( $path_segments )) {
+					array_shift ( $path_segments );
+				}
+
+				// Remove language slug if present (use configured languages)
+				$languages = (isset ( $settings ['languages'] ) && is_array ( $settings ['languages'] )) ? array_map ( 'strtolower', $settings ['languages'] ) : [ ];
+
+				if (! empty ( $path_segments ) && in_array ( strtolower ( $path_segments [0] ), $languages, true )) {
+					array_shift ( $path_segments );
+				}
+
+				// HOME detection:
+				// After removing subfolder + language, nothing left = HOME
+				$is_home_request = empty ( $path_segments );
+
+				// Check if current page is explicitly INCLUDED
+				$page_is_included = false;
+
+				// 1) Explicit HOME inclusion via "home" or "/"
+				if ($is_home_request) {
+					foreach ( $inclusion_patterns as $pattern ) {
+						$pattern = strtolower ( trim ( $pattern ) );
+						if ($pattern === 'home' || $pattern === '/') {
+							$page_is_included = true;
+							break;
+						}
+					}
+				}
+
+				// 2) Normal URL-based inclusion (full URL substring match)
+				if (! $page_is_included) {
+					$current_url = esc_url_raw ( ((! empty ( $_SERVER ['HTTPS'] ) && $_SERVER ['HTTPS'] !== 'off') ? 'https://' : 'http://') . ($_SERVER ['HTTP_HOST'] ?? '') . $request_uri );
+
+					foreach ( $inclusion_patterns as $pattern ) {
+						$pattern = trim ( $pattern );
+
+						// Skip empty and home patterns (already handled)
+						if ($pattern === '' || $pattern === '/' || strtolower ( $pattern ) === 'home') {
+							continue;
+						}
+
+						// Case-insensitive substring match
+						if (stripos ( $current_url, $pattern ) !== false) {
+							$page_is_included = true;
+							break;
+						}
+					}
+				}
+
+				// If page is not included, skip plugin execution
+				if (! $page_is_included) {
+					return;
+				}
+
+			} else if (! empty ( $page_exclusions_raw )) {
+				// If page_inclusions is empty, use page_exclusions logic
 
 				// Normalize input: newlines -> commas, collapse multiple commas
 				$patterns = explode ( ',', trim ( preg_replace ( '/,+/', ',', str_ireplace ( [
@@ -150,24 +224,24 @@ class GPTranslate {
 			if (isset($_GET['action']) && sanitize_key($_GET['action']) == 'toggle_published') {
 				// Toggle published state
 				$id = isset($_GET['translation_id']) ? (int) $_GET['translation_id'] : 0;
-				
+
 				if (!$id || !isset($_GET['_gptranslate_nonce']) || !wp_verify_nonce(wp_unslash($_GET['_gptranslate_nonce']), 'gptranslate_toggle_' . $id)) { // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 					wp_die('Invalid nonce.');
 				}
-				
+
 				global $wpdb;
 				$table = $wpdb->prefix . 'gptranslate';
-				
+
 				// Toggle published flag
 				$current = $wpdb->get_var($wpdb->prepare("SELECT published FROM $table WHERE id = %d", $id)); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 				$new = ($current == 1) ? 0 : 1;
-				
+
 				$wpdb->update($table, ['published' => $new], ['id' => $id]); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-				
+
 				wp_redirect(admin_url('admin.php?page=gptranslate&action=state_toggled'));
 				exit;
 			}
-			
+
 			// Check for plugin update
 			function check_for_gptranslate_update($currentVersion) {
 				// Start the session if not already started
@@ -317,6 +391,7 @@ class GPTranslate {
         // Valori di default
         $default_options = [
         		'google_translate_engine' => '1',
+        		'google_translate_method' => '0',
         		'chatgpt_apikey' => '',
         		'chatgpt_model' => 'gpt-3.5-turbo',
         		'chatgpt_request_message' => "Compile this JSON object key-value pairs adding the translation into '{{target}}' language to the empty value from the original '{{source}}' language of the key and return me only a parsable JSON object without any surrounding characters, preserve and return in the JSON object the key in the original '{{source}}' language within double quotes: '{{translations}}'. Pay attention to not skip any key and translate all keys. Return only a parsable JSON object with no surrounding text, explanations, or markdown formatting. Ensure the response is valid JSON and can be parsed directly.",
@@ -369,9 +444,11 @@ class GPTranslate {
         		'flatten_inner_formatting_tags' => '0',
         		'flatten_inner_formatting_tags_to_remove' => 'span,b,strong,i,em,u,font',
         		'wrap_excluded_words' => '0',
+        		'apply_dictionary_to_aliases' => '0',
         		'crawler_timeout' => '30',
         		'crawler_exclusions' => '',
         		'page_exclusions' => '',
+        		'page_inclusions' => '',
         		'chatgpt_gtranslate_request_delay' => '0',
         		'initial_translation_delay' => '0',
         		'realtime_translations' => '0',
@@ -420,7 +497,8 @@ class GPTranslate {
         		'draggable_widget' => '0',
         		'disable_control' => '0',
         		'custom_css' => '',
-        		'disable_bootstrap_css' => '0'
+        		'disable_bootstrap_css' => '0',
+        		'lock_translations' => '1'
         ];
         
         // Se l'opzione non è ancora presente, la crea
@@ -562,6 +640,12 @@ class GPTranslate {
 			                                <input type="text" name="search" value="" class="text_area">
 			                                <button class="btn btn-primary" data-role="search-translations" onclick="return false;">' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_GO')) . '</button>
 			                                <button class="btn btn-primary" data-role="reset-search" onclick="return false;">' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_RESET')) . '</button>
+			                                <select class="gpt-sort-select" data-role="sort-translations">
+			                                    <option value="length-desc">' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_SORT_LENGTH_DESC')) . '</option>
+			                                    <option value="alpha-asc">' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_SORT_ALPHA_ASC')) . '</option>
+			                                    <option value="alpha-desc">' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_SORT_ALPHA_DESC')) . '</option>
+			                                    <option value="length-asc">' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_SORT_LENGTH_ASC')) . '</option>
+			                                </select>
 			                            </div>
 			                        </div>
 			                    </div>
@@ -585,6 +669,12 @@ class GPTranslate {
 			                                <input type="text" name="search" value="" class="text_area">
 			                                <button class="btn btn-primary btn-sm" data-role="search-translations" onclick="return false;">' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_GO')) . '</button>
 			                                <button class="btn btn-primary btn-sm" data-role="reset-search" onclick="return false;">' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_RESET')) . '</button>
+			                                <select class="gpt-sort-select" data-role="sort-translations">
+			                                    <option value="length-desc">' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_SORT_LENGTH_DESC')) . '</option>
+			                                    <option value="alpha-asc">' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_SORT_ALPHA_ASC')) . '</option>
+			                                    <option value="alpha-desc">' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_SORT_ALPHA_DESC')) . '</option>
+			                                    <option value="length-asc">' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_SORT_LENGTH_ASC')) . '</option>
+			                                </select>
 			                            </div>
 			                        </div>
 			                    </div>
@@ -782,7 +872,10 @@ class GPTranslate {
 						const PLG_GPTRANSLATE_CRAWLER_CURRENT_STATUS_NOLANG_SELECTOR = "' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_CRAWLER_CURRENT_STATUS_NOLANG_SELECTOR')) . '";
 						const PLG_GPTRANSLATE_CRAWLER_EXPORT_XMLSITEMAP = "' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_CRAWLER_EXPORT_XMLSITEMAP')) . '";
 						const PLG_GPTRANSLATE_CRAWLER_SINGLE_URL_OPTION = "' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_CRAWLER_SINGLE_URL_OPTION')) . '";
+						const PLG_GPTRANSLATE_CRAWLER_SITEMAP_URL_LABEL = "' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_CRAWLER_SITEMAP_URL_LABEL')) . '";
+						const PLG_GPTRANSLATE_CRAWLER_SITEMAP_COPIED = "' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_CRAWLER_SITEMAP_COPIED')) . '";
 						var gptranslateBaseCrawlerHome = "' . esc_js( trailingslashit( get_site_url() ) ) . '";
+						var gptranslateSitemapUrl = "' . esc_js( rest_url( 'gptranslate/v1/sitemap.xml' ) ) . '";
 						var gptranslateDefaultLanguage = "' . $opts['language'] . '";
 						var gptranslateCrawlerTimeout = "' . (isset($opts['crawler_timeout']) ? $opts['crawler_timeout'] : '30') . '";
 						var gptranslateCrawlerExclusions = "' . esc_js(trim(preg_replace('/,+/', ',', str_ireplace(["\r", "\n"], ",", (isset($opts['crawler_exclusions']) ? $opts['crawler_exclusions'] : ''))), ',')) . '";
@@ -985,7 +1078,7 @@ class GPTranslate {
         				
         		$pub = $r->published ? "<a href='{$togglePublishedUrl}' class='gpt-toggle gpt-published' title='" . esc_attr($this->loadTranslations('PLG_GPTRANSLATE_UNPUBLISH')) . "'>" . $pubIcon . "</a>"
 		        					 : "<a href='{$togglePublishedUrl}' class='gpt-toggle gpt-unpublished' title='" . esc_attr($this->loadTranslations('PLG_GPTRANSLATE_PUBLISH')) . "'>" . $pubIcon . "</a>";
-        		
+
 				$local_date = get_date_from_gmt($date);
 		        					 
         		echo '<tr>';
@@ -1488,6 +1581,7 @@ class GPTranslate {
 						 var chatgptFlattenInnerFormattingTags = ' . (int)($settings['flatten_inner_formatting_tags'] ?? 0) . ';
 						 var chatgptFlattenInnerFormattingTagsToRemove = "' . esc_js(str_ireplace('"', '', trim(trim(preg_replace('/,+/', ',', str_ireplace(["\r", "\n"], ",", ($settings['flatten_inner_formatting_tags_to_remove'] ?? 'strong,em,u,b,i'))), ',')))) . '";
 						 var chatgptWrapExcludedWords = ' . (int)$settings['wrap_excluded_words'] . ';
+						 var gptApplyDictionaryToAliases = ' . (int)($settings['apply_dictionary_to_aliases'] ?? 0) . ';
 						 var chatgptMainpageSelector = "' . esc_js($settings['mainpage_selector']) . '";
 					     var chatgptElementsToExcludeCustom = "' . esc_js(trim($settings['elements_toexclude_custom'])) . '";
 					     var chatgptPopupFontsize = ' . (int)$settings['popup_fontsize'] . ';
@@ -1495,6 +1589,7 @@ class GPTranslate {
 					     var gptAudioVolume = ' . (float)$settings['responsivevoice_volume_tts'] . ';
 					     var gptVoiceSpeed = "' . esc_js($settings['responsivevoice_voice_speed']) . '";
 					     var gTranslateEngine = ' . (($settings['google_translate_engine'] == 1 || !trim($settings['chatgpt_apikey'])) ? 1 : 0) . ';
+						 var gTranslateMethod = ' . (int)($settings['google_translate_method'] ?? 0) . ';
 						 var gptRealtimeTranslationsRetriggerForceGoogle = ' . (int)$settings['realtime_translations_retrigger_force_google'] . ';
 					     var translateEngineValue = "' . esc_js($settings['google_translate_engine']) . '";
 						 var gptPopupShadow = ' . (int)$settings ['popup_shadow'] . ';
@@ -2334,34 +2429,39 @@ add_action('admin_post_gptranslate_export_xml_sitemap', function () {
 
 	// Solo record con translated_alias non vuoto
 	$records = $wpdb->get_results("
-    	SELECT *
-    	FROM $table
-    	WHERE translated_alias IS NOT NULL
-      	AND translated_alias != ''
-    	ORDER BY translate_date DESC
+		SELECT *
+		FROM $table
+		WHERE translated_alias IS NOT NULL
+		AND translated_alias != ''
+		ORDER BY translate_date DESC
 	", ARRAY_A); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 
 	$localDate = get_date_from_gmt(gmdate('Y-m-d'));
 	$fileDate  = date_i18n('Y-m-d', strtotime($localDate));
 	
 	$dom = new DOMDocument('1.0', 'UTF-8');
+	$dom->preserveWhiteSpace = false;
 	$dom->formatOutput = true;
-	
+
 	$urlset = $dom->createElement('urlset');
 	$urlset->setAttribute('xmlns', 'http://www.sitemaps.org/schemas/sitemap/0.9');
 	$dom->appendChild($urlset);
+
+	if (empty($records)) {
+		$urlset->appendChild($dom->createTextNode(''));
+	}
 
 	foreach ($records as $record) {
 		$url = $dom->createElement('url');
 		$loc = $dom->createElement('loc');
 		$loc->appendChild($dom->createTextNode($record['translated_alias']));
 		$url->appendChild($loc);
-		
+
 		if (!empty($record['translate_date'])) {
 			$lastmod = $dom->createElement('lastmod', date('c', strtotime($record['translate_date'])));
 			$url->appendChild($lastmod);
 		}
-		
+
 		$urlset->appendChild($url);
 	}
 
@@ -2499,6 +2599,58 @@ add_action('rest_api_init', function () {
 	]);
 });
 
+// Real-time XML Sitemap endpoint - public, generates sitemap on-the-fly
+add_action('rest_api_init', function () {
+	register_rest_route('gptranslate/v1', '/sitemap.xml', [
+		'methods' => 'GET',
+		'callback' => 'gptranslate_realtime_sitemap',
+		'permission_callback' => '__return_true'
+	]);
+});
+
+function gptranslate_realtime_sitemap() {
+	global $wpdb;
+	$table = $wpdb->prefix . 'gptranslate';
+
+	$records = $wpdb->get_results("
+		SELECT translated_alias, translate_date
+		FROM $table
+		WHERE translated_alias IS NOT NULL
+		AND translated_alias != ''
+		ORDER BY translate_date DESC
+	", ARRAY_A); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+
+	$dom = new DOMDocument('1.0', 'UTF-8');
+	$dom->preserveWhiteSpace = false;
+	$dom->formatOutput = true;
+
+	$urlset = $dom->createElement('urlset');
+	$urlset->setAttribute('xmlns', 'http://www.sitemaps.org/schemas/sitemap/0.9');
+	$dom->appendChild($urlset);
+
+	if (empty($records)) {
+		$urlset->appendChild($dom->createTextNode(''));
+	}
+
+	foreach ($records as $record) {
+		$url = $dom->createElement('url');
+		$loc = $dom->createElement('loc');
+		$loc->appendChild($dom->createTextNode($record['translated_alias']));
+		$url->appendChild($loc);
+
+		if (!empty($record['translate_date'])) {
+			$lastmod = $dom->createElement('lastmod', gmdate('c', strtotime($record['translate_date'])));
+			$url->appendChild($lastmod);
+		}
+
+		$urlset->appendChild($url);
+	}
+
+	header('Content-Type: application/xml; charset=UTF-8');
+	echo $dom->saveXML();
+	exit;
+}
+
 add_filter('plugin_action_links_' . plugin_basename(__FILE__), function ($links) {
 	// Remove the default 'Settings' item
 	unset($links[0]);
@@ -2627,33 +2779,41 @@ function gpt_handle_request( WP_REST_Request $request ) {
 			$altTranslations = wp_json_encode( (array) $rawAlt );
 		}
 		
-		// Verifica se esiste già
-		$existing_id = $wpdb->get_var( $wpdb->prepare( // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		// Check if record already exists
+		$existing = $wpdb->get_var( $wpdb->prepare( // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 			"SELECT id FROM {$table}" . // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Dynamic query built with placeholders, safely prepared
-            "\n WHERE (pagelink = %s OR pagelink = %s)" .
-            "\n AND languageoriginal = %s" .
-            "\n AND languagetranslated = %s",
-            rtrim($pageLink, '/'), rtrim($pageLink, '/') . '/', $languageOriginal, $languageTranslated
+			"\n WHERE (pagelink = %s OR pagelink = %s)" .
+			"\n AND languageoriginal = %s" .
+			"\n AND languagetranslated = %s",
+			rtrim($pageLink, '/'), rtrim($pageLink, '/') . '/', $languageOriginal, $languageTranslated
 		) ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared -- Dynamic query built with placeholders, safely prepared
+		
+		$existing_id = $existing ? (int)$existing : null;
+		$opts = get_option('gptranslate_options', []);
 		
 		// Only if it is a retrigger then ignore the db processing
 		if($retriggerTranslation !== 1) {
 			if ( $existing_id ) {
-				// UPDATE
-				$updated = $wpdb->update( // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-						$table,
-						[
-							'translations'     => $fullTranslations,
-							'alt_translations' => $altTranslations,
-							'translated_alias' => $translatedAlias,
-							'translate_date'   => $now,
-							'translation_engine' => $translationEngine,
-						],
-						[ 'id' => (int) $existing_id ],
-						[ '%s', '%s', '%s', '%s', '%s' ],
-						[ '%d' ]
-						);
-				$response['result'] = ( $updated !== false );
+				// If lock_translations is enabled globally, skip the UPDATE silently
+				if ( !empty($opts['lock_translations']) ) {
+					$response['result'] = false;
+				} else {
+					// UPDATE
+					$updated = $wpdb->update( // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+							$table,
+							[
+								'translations'     => $fullTranslations,
+								'alt_translations' => $altTranslations,
+								'translated_alias' => $translatedAlias,
+								'translate_date'   => $now,
+								'translation_engine' => $translationEngine,
+							],
+							[ 'id' => (int) $existing_id ],
+							[ '%s', '%s', '%s', '%s', '%s' ],
+							[ '%d' ]
+							);
+					$response['result'] = ( $updated !== false );
+				}
 			} else {
 				// INSERT
 				$inserted = $wpdb->insert( // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching

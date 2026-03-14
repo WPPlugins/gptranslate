@@ -754,9 +754,13 @@ if (! is_admin ()) {
 						$url = $original_url;
 						
 						// Skip image links (lightbox etc.)
-						$image_extensions = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'svg', 'bmp', 'tiff'];
+						$allowed_extensions  = [
+								'jpg', 'jpeg', 'png', 'gif', 'webp', 'webm', 'svg', 'mp4', 'mp3',
+								'bmp', 'tiff', 'css', 'js', 'pdf', 'zip',
+								'rar', 'woff', 'woff2', 'ttf', 'eot', 'ico'
+						];
 						$lower_url = strtolower(parse_url($url, PHP_URL_PATH) ?: '');
-						foreach ($image_extensions as $ext) {
+						foreach ($allowed_extensions as $ext) {
 							if (str_ends_with($lower_url, '.' . $ext)) {
 								return $matches[0];
 							}

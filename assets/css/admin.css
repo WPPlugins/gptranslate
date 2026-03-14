@@ -117,6 +117,10 @@ img.gptranslate-plugin-icon {
 	box-shadow: 0 1px 1px rgba(0, 0, 0, .04);
 }
 
+#tab-translator .form-table th {
+	width: 280px;
+}
+
 .form-table td {
 	box-shadow: 0 1px 1px rgba(0, 0, 0, .04);
 }
@@ -144,6 +148,26 @@ div.accordion-body {
 /* Search */
 div.gptcard-header button, div.gptcard-header input {
 	font-weight: normal;
+	white-space: nowrap;
+}
+
+/* Sort dropdown */
+.gpt-sort-select {
+	padding: 4px 8px;
+	font-size: 13px;
+	border: 1px solid #8c8f94;
+	border-radius: 4px;
+	background: #fff;
+	color: #2c3338;
+	cursor: pointer;
+	height: 30px;
+	margin-left: 4px;
+}
+
+.gpt-sort-select:focus {
+	border-color: #2271b1;
+	box-shadow: 0 0 0 1px #2271b1;
+	outline: none;
 }
 
 input[name=search] {
@@ -199,6 +223,12 @@ div.right-filter-container input[type="submit"] {
 	padding: 0.75rem 1rem;
 	border-bottom: 1px solid #ddd;
 	font-weight: bold;
+}
+
+.gptcard-header [data-role="search-translations"],
+.gptcard-header [data-role="reset-search"] {
+	white-space: nowrap;
+	font-weight: normal;
 }
 
 /* Accordion toggle area */
@@ -448,6 +478,35 @@ table tr.alt_translations_0 {
 	display: none;
 }
 
+/* API Key field with eye-toggle */
+.gpt-apikey-wrap {
+    display: flex;
+    align-items: center;
+    gap: 0;
+}
+.gpt-apikey-wrap .button {
+    padding: 0 12px;
+    height: 30px;
+    line-height: 30px;
+    flex-shrink: 0;
+    background: #f6f7f7;
+}
+.gpt-apikey-wrap .dashicons {
+    font-size: 18px;
+    width: 18px;
+    height: 18px;
+    margin-top: 4px;
+}
+
+.gpt-apikey-wrap .dashicons.dashicons-visibility,
+.gpt-apikey-wrap .dashicons.dashicons-hidden {
+	line-height: normal;
+}
+
+.gpt-apikey-wrap .large-apikey {
+	width: 50%;
+}
+
 .toggle-import {
 	background: #FFF;
 	padding: 4px 5px;
@@ -476,7 +535,7 @@ div.exportimportbtns {
 }
 
 #migraterow {
-	width: 50%;
+	width: fit-content;
 	margin-bottom: 10px;
 	background: #FFF;
 	padding: 5px 10px;
@@ -798,6 +857,14 @@ body[class*="branch-9"] .form-table th {
 	border-left-color: #3858e9;
 }
 
-body[class*="branch-7"] input[name="exactmatch"]{
+body[class*="branch-7"] input[name="exactmatch"],
+body[class*="branch-8"] input[name="exactmatch"],
+body[class*="branch-9"] input[name="exactmatch"]{
 	border: 1px solid #3858e9;
+}
+
+body[class*="branch-7"] .gpt-apikey-wrap .dashicons,
+body[class*="branch-8"] .gpt-apikey-wrap .dashicons,
+body[class*="branch-9"] .gpt-apikey-wrap .dashicons {
+    margin-top: 5px;
 }

@@ -1,17 +1,17 @@
-=== GPTranslate - AI Multilingual Translator to Auto Translate with AI Translation Agents ===
+=== GPTranslate - AI Multilingual Translator to Translate Websites with AI Translation Agents ===
 
-Tags: multilanguage, languages, indexing, ai, translations
+Tags: translation, multilingual, ai translation, website translation, translate website
 Tested up to: 7.0
 Requires PHP: 7.2
-Stable tag: 2.25.2
+Stable tag: 2.26
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Featured by WPTuts. Next-generation AI translation plugin that automatically translate your entire Wordpress website in minutes with SEO AI Agents.
+Featured by WPTuts. Next-generation AI translation plugin that automatically translates WordPress websites in minutes with multilingual SEO AI Agents.
 
 == Description ==
-GPTranslate is the **AI-powered multilingual plugin** that **automatically** translates and indexes your entire website in minutes — featured by WPTuts and built as a modern solution.
-It **automatically translates** your entire WordPress site — pages, posts, menus, WooCommerce, Elementor and all SEO metadata — using ChatGPT, Google Gemini, DeepSeek, Claude, DeepL, Google Cloud Translation and Google AI.
+GPTranslate is the **AI-powered multilingual plugin** that **automatically** translates and indexes your entire WordPress website in minutes — featured by WPTuts and built as a modern solution.
+It **automatically translates** your entire WordPress site — pages, posts, menus, WooCommerce and all SEO metadata — using ChatGPT, Google Gemini, DeepSeek, Claude, DeepL, Google Cloud Translation and Google AI.
 No configuration required: install, choose your languages and your site becomes fully multilingual.
 
 GPTranslate is an innovative multilingual solution that redefines website translation, truly making the entire translation process incredibly smooth.
@@ -47,9 +47,9 @@ Unlike traditional translation tools, GPTranslate features an autonomous **AI Ag
 GPTranslate is ideal for users needing a modern **AI translation plugin** for WordPress, automatic website translation, multilingual SEO support, WooCommerce translation, or **GPT-based** systems capable of creating a fully localized website effortlessly.
 
 GPTranslate stores translations in the database that can be **edited, managed and improved** to reach excellent results. It is capable of using the **ChatGPT and AI technologies** to provide natural and accurate translations like never seen before.
-With GPTranslate and ChatGPT 5, your Wordpress website **speaks every language** like never before. Try it now and take your global communication to the next level!
+With GPTranslate and ChatGPT 5, your WordPress website **speaks every language** like never before. Try it now and take your global communication to the next level!
 
-🌍 Tired of manually translating your Wordpress site?
+🌍 Tired of manually translating your WordPress site?
 🌐 Meet GPTranslate - the ultimate multilanguage solution powered by AI!
 🔹 Say Goodbye to Manual Translations, Hello to Effortless Multilanguage Management!
 
@@ -96,11 +96,11 @@ Also attributes of HTML tags like 'alt' for images, 'title', 'value' and 'placeh
 📌 Integration with all extensions and templates
 Translations are processed based on the page HTML so it makes no difference which extension, page builder or template you are using
 
-📌 Wordpress Native Integration
-Add missing languages to Wordpress’s native multilanguage system
+📌 WordPress Native Integration
+Add missing languages to WordPress’s native multilanguage system
 
 📌 Auto-Translation
-Detects browser language or the Wordpress multilanguage for automatic translation
+Detects browser language or the WordPress multilanguage for automatic translation
 
 📌 Text Reader
 Read page text aloud for an immersive experience
@@ -109,7 +109,7 @@ Read page text aloud for an immersive experience
 GPTranslate includes an XML sitemap generator for all translated URLs
 
 📌 Multiple Layouts
-Display GPTranslate as a floating widget or standard Wordpress module with multilanguage flags
+Display GPTranslate as a floating widget or standard WordPress module with multilanguage flags
 
 📌 Import/Export Translations (CSV & XLIFF)  
 Easily export all translations in CSV or industry-standard XLIFF format, so professional translators can refine content using CAT tools (Trados, MemoQ, etc.) and then reimport the corrected files back into WordPress with one click
@@ -122,7 +122,7 @@ GPTranslate is cookie-free and compliant with privacy laws and GDPR, so there is
 
 🌐 Experience the Future of Website Translation with GPTranslate! 🌐
 
-👉 Get Started Today and Transform Your Wordpress Site! 👈
+👉 Get Started Today and Transform Your WordPress Site! 👈
 
 🔗 Visit Our Website for more information and to get GPTranslate now!
 
@@ -249,6 +249,18 @@ Yes. GPTranslate does not use cookies and is fully GDPR-compliant.
 
 == Changelog ==
 
+= 2.26 =
+* Added new global option "Lock translations" (enabled by default) to prevent automatic overwrite of existing translations
+* Added Dictionary support for alias slugs via pre/post-translation placeholder system with word boundary matching
+* Added eye toggle button to mask API Key fields in administration interface
+* Added Google AI HTML translation
+* Added real-time XML Sitemap generation endpoint accessible via public REST API URL for Google Search Console submission
+* Added copyable Sitemap URL with clipboard and open-in-new-tab buttons in the Crawler modal
+* Added sorting options for individual translations in the edit view (A-Z, Z-A, length ascending/descending)
+* Fixed language selector showing wrong language on server-side translated pages regardless of storage mode (url/storage), by detecting body[data-gptranslateskip] attribute
+* Fixed translation sort order preserved correctly in database regardless of visual sort selection in edit view
+* Fixed search translations filter working with the "enter" key in addition to the search button
+
 = 2.25.2 =
 * Added lightweight AJAX endpoint for server-side translation queries, bypassing the full WordPress stack for significantly faster response times
 * Added database indexes for improved query performance on translations lookup
@@ -268,7 +280,7 @@ Yes. GPTranslate does not use cookies and is fully GDPR-compliant.
 * Added: Austrian German alternative flag for German language selector
 * Added: Form action URL rewriting support for POST forms in page link rewriting system (client-side and server-side)
 * Added: First-pass form action alias replacement after translation save, matching behavior already in place for anchor links
-* Changed: Update for Wordpress 7
+* Changed: Update for WordPress 7
 * Fixed: Server-side replacement algorithm for short words to prevent incorrect partial matches inside longer words
 * Fixed: Client-side translation skipping FontAwesome and other icon elements when 'i' tag is listed in formatting tags to remove, preventing icon removal
 * Fixed: Client-side inner excluded words auto-wrap not applied correctly within nested elements
@@ -395,7 +407,7 @@ Yes. GPTranslate does not use cookies and is fully GDPR-compliant.
 * Improved compatibility with new Gemini model versions: 1.5, 2.0, 2.5 (Flash, Pro, Flash Lite)
 * Fixed 404 errors caused by outdated Gemini model names (-001) in API requests
 * Improved model selection handling in UI using prefix-matching for gemini-* variants
-* Improved Joomla 5.x compatibility and minor backend UI refinements
+* Improved WP compatibility and minor backend UI refinements
 * Codebase updated for full PHP 8.3 compatibility and deprecated function cleanup
 
 = 2.10 =
