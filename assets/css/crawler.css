@@ -37,11 +37,11 @@
 }
 
 #crawler_dialog input.analysis-input {
-    width: 60%;
-    height: 40px;
-    padding: 5px 5px 5px 40px;
-    margin: 0 10px 10px 0 !important;
-    font-size: 18px;
+	width: 54%;
+	height: 40px;
+	padding: 5px 5px 5px 40px;
+	margin: 0 10px 15px 0 !important;
+	font-size: 16px;
     color: #666;
     background: url(../images/key.png) 3px 6px no-repeat;
     box-sizing: border-box;
@@ -81,7 +81,7 @@
 
 #crawler_dialog #start_analysis,
 #crawler_dialog #stop_analysis {
-	margin-right: 8px;
+	margin-right: 10px;
 }
 
 #crawler_dialog #start_wizard span.crawler-settingsicon {
@@ -488,7 +488,7 @@ div.flexbox-container-analysis {
 #crawl_single_url_label {
 	display: inline-flex;
     align-items: center;
-    margin-left: 15px;
+    margin-right: 5px;
     cursor: pointer;
     user-select: none;
     font-size: 14px;
@@ -512,7 +512,9 @@ div.flexbox-container-analysis {
 
 /* Quando è checked - bordo verde */
 #crawl_single_url:checked ~ #crawl_single_url_label,
-#crawl_single_url_label:has(#crawl_single_url:checked) {
+#crawl_single_url_label:has(#crawl_single_url:checked),
+#crawl_batch_urls:checked ~ #crawl_batch_label,
+#crawl_batch_label:has(#crawl_batch_urls:checked) {
     background: #d1e7dd;
     border-color: #198754;
 }
@@ -555,7 +557,8 @@ div.flexbox-container-analysis {
 
 /* Responsive */
 @media (max-width: 768px) {
-    #crawl_single_url_label {
+	#crawl_single_url_label,
+	#crawl_batch_label {
         display: flex;
         margin-left: 0;
         margin-top: 10px;
@@ -564,11 +567,13 @@ div.flexbox-container-analysis {
     }
 }
 
-#crawl_single_url::before {
+#crawl_single_url::before,
+#crawl_batch_urls::before {
     filter: sepia(100%) saturate(500%) hue-rotate(130deg) brightness(0.9);
 }
 
-#crawl_single_url:focus {
+#crawl_single_url:focus,
+#crawl_batch_urls:focus {
     outline: none !important;
     box-shadow: none !important;
 }
@@ -581,8 +586,107 @@ body[class*="branch-9"] #crawler_dialog.card div.card-header {
 	border-color: #3858e9;
 }
 
+/* Batch URLs label - same style as single URL */
+#crawl_batch_label {
+	display: inline-flex;
+    align-items: center;
+    cursor: pointer;
+    user-select: none;
+    font-size: 14px;
+    color: #495057;
+    padding: 7.5px 12px;
+    background: #ffffff;
+    border-radius: 2px;
+    border: 1px solid #376443;
+    transition: all 0.2s ease;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+    position: relative;
+    margin-top: -8.5px;
+}
+
+#crawl_batch_label:hover {
+    background: #f8f9fa;
+    border-color: #198754;
+    box-shadow: 0 2px 4px rgba(25, 135, 84, 0.1);
+}
+
+#crawl_batch_label:has(#crawl_batch_urls:checked) {
+    background: #d1e7dd;
+    border-color: #198754;
+}
+
+#crawl_batch_urls {
+    width: 18px;
+    height: 18px;
+    margin: 0 8px 0 0;
+    cursor: pointer;
+    border-color: #198754;
+    flex-shrink: 0;
+	background: #fff;
+}
+
+#crawl_batch_urls:focus {
+    outline: none !important;
+    box-shadow: none !important;
+}
+
+#crawl_batch_label span {
+    font-weight: 500;
+    color: #495057;
+    white-space: nowrap;
+}
+
+#crawl_batch_urls:checked + span {
+    color: #0f5132;
+    font-weight: 600;
+}
+
+/* Batch links textarea */
+#batch_links_section {
+	margin-top: 8px;
+}
+
+#batch_links_input {
+	width: 100%;
+	font-size: 12px;
+	padding: 8px;
+	border: 1px solid #8c8f94;
+	border-radius: 4px;
+	box-sizing: border-box;
+	resize: vertical;
+	font-family: monospace;
+	line-height: 1.5;
+}
+
+#batch_links_input:focus {
+	border-color: #2271b1;
+	box-shadow: 0 0 0 1px #2271b1;
+	outline: none;
+}
+
+/* Skipped URL style */
+#crawler_container div.text-muted-skip {
+	color: #6c757d !important;
+	font-size: 14px;
+	opacity: 0.8;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+    #crawl_batch_label {
+        display: flex;
+        margin-left: 0;
+        margin-top: 10px;
+        width: 100%;
+        justify-content: flex-start;
+    }
+}
+
 body[class*="branch-7"] #crawl_single_url:checked::before,
 body[class*="branch-8"] #crawl_single_url:checked::before,
-body[class*="branch-9"] #crawl_single_url:checked::before {
+body[class*="branch-9"] #crawl_single_url:checked::before,
+body[class*="branch-7"] #crawl_batch_urls:checked::before,
+body[class*="branch-8"] #crawl_batch_urls:checked::before,
+body[class*="branch-9"] #crawl_batch_urls:checked::before {
     content: url(data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2020%2020%27%3E%3Cpath%20d%3D%27M14.83%204.89l1.34.94-5.81%208.38H9.02L5.78%209.67l1.34-1.25%202.57%202.4z%27%20fill%3D%27%233582c4%27%2F%3E%3C%2Fsvg%3E) / '';
 }

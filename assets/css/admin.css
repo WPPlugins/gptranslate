@@ -798,9 +798,9 @@ body[class*="branch-9"] input[name="import_file"] {
     padding: 8px;
 }
 
-body[class*="branch-7"] .gpt-label,
-body[class*="branch-8"] .gpt-label,
-body[class*="branch-9"] .gpt-label {
+body[class*="branch-7"] .gpt-label:not([class*="bg-"]),
+body[class*="branch-8"] .gpt-label:not([class*="bg-"]),
+body[class*="branch-9"] .gpt-label:not([class*="bg-"]) {
 	background-color: #3858e9;
 }
 

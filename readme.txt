@@ -3,7 +3,7 @@
 Tags: translation, multilingual, ai translation, website translation, translate website
 Tested up to: 7.0
 Requires PHP: 7.2
-Stable tag: 2.26
+Stable tag: 2.27
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -248,6 +248,11 @@ Yes. GPTranslate does not use cookies and is fully GDPR-compliant.
 
 
 == Changelog ==
+
+= 2.27 =
+* Auto skip system to fully skip already translated URLs in the crawler, improving efficiency and preventing duplicate translations
+* Batch crawler system to crawl multiple URLs at once
+* Auto include the original language in the list of enabled languages to prevent issues with missing translations for the original language
 
 = 2.26 =
 * Added new global option "Lock translations" (enabled by default) to prevent automatic overwrite of existing translations

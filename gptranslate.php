@@ -4,7 +4,7 @@
  Plugin URI: https://gptranslate.storejextensions.org/
  Description: GPTranslate for Wordpress is the revolutionary multilanguage solution to automatically translate your Wordpress website thanks to the power of Artificial Intelligence like ChatGPT, Deepseek, Gemini,  Claude, DeepL and more. ⚠️GPTranslate FREE Mode active
  Author: JExtensions Store
- Version: 2.26
+ Version: 2.27
  Author URI: https://storejextensions.org
  License: GPLv2 or later
  License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -21,7 +21,7 @@ class GPTranslate {
     	return selected($current, $value, false);
     }
     
-    public static $pluginVersion = '2.26';
+    public static $pluginVersion = '2.27';
     
 	/**
 	 * Class constructor and settings inizializer with register_setting
@@ -32,7 +32,7 @@ class GPTranslate {
 		global $wpdb;
 		$this->table_name = $wpdb->prefix . 'gptranslate';
 
-		$this->version = '2.26';
+		$this->version = '2.27';
 		
 		$settings = get_option ( 'gptranslate_options', [ ] );
 
@@ -200,6 +200,19 @@ class GPTranslate {
 			function gptranslate_sanitize_options( $options ) {
 				$clean = [];
 				$clean = $options;
+
+				// Ensure original language is always included in enabled languages
+				if ( isset( $clean['language'] ) && ! empty( $clean['language'] ) ) {
+					$originalLang = strtolower( sanitize_text_field( $clean['language'] ) );
+					if ( ! isset( $clean['languages'] ) || ! is_array( $clean['languages'] ) ) {
+						$clean['languages'] = [];
+					}
+					$cleanedLangs = array_map( 'strtolower', $clean['languages'] );
+					if ( ! in_array( $originalLang, $cleanedLangs, true ) ) {
+						array_unshift( $clean['languages'], $originalLang );
+					}
+				}
+
 				return $clean;
 			}
 			register_setting ( 'gptranslate_settings', 'gptranslate_options', [
@@ -447,6 +460,7 @@ class GPTranslate {
         		'apply_dictionary_to_aliases' => '0',
         		'crawler_timeout' => '30',
         		'crawler_exclusions' => '',
+        		'crawler_skip_translated' => '0',
         		'page_exclusions' => '',
         		'page_inclusions' => '',
         		'chatgpt_gtranslate_request_delay' => '0',
@@ -874,11 +888,16 @@ class GPTranslate {
 						const PLG_GPTRANSLATE_CRAWLER_SINGLE_URL_OPTION = "' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_CRAWLER_SINGLE_URL_OPTION')) . '";
 						const PLG_GPTRANSLATE_CRAWLER_SITEMAP_URL_LABEL = "' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_CRAWLER_SITEMAP_URL_LABEL')) . '";
 						const PLG_GPTRANSLATE_CRAWLER_SITEMAP_COPIED = "' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_CRAWLER_SITEMAP_COPIED')) . '";
+						const PLG_GPTRANSLATE_CRAWLER_URL_SKIPPED = "' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_CRAWLER_URL_SKIPPED')) . '";
+						const PLG_GPTRANSLATE_CRAWLER_BATCH_URLS_OPTION = "' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_CRAWLER_BATCH_URLS_OPTION')) . '";
+						const PLG_GPTRANSLATE_CRAWLER_BATCH_URLS_PLACEHOLDER = "' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_CRAWLER_BATCH_URLS_PLACEHOLDER')) . '";
 						var gptranslateBaseCrawlerHome = "' . esc_js( trailingslashit( get_site_url() ) ) . '";
 						var gptranslateSitemapUrl = "' . esc_js( rest_url( 'gptranslate/v1/sitemap.xml' ) ) . '";
 						var gptranslateDefaultLanguage = "' . $opts['language'] . '";
 						var gptranslateCrawlerTimeout = "' . (isset($opts['crawler_timeout']) ? $opts['crawler_timeout'] : '30') . '";
 						var gptranslateCrawlerExclusions = "' . esc_js(trim(preg_replace('/,+/', ',', str_ireplace(["\r", "\n"], ",", (isset($opts['crawler_exclusions']) ? $opts['crawler_exclusions'] : ''))), ',')) . '";
+						var gptranslateCrawlerSkipTranslated = ' . (int)($opts['crawler_skip_translated'] ?? 0) . ';
+						var gptSubfolderInstallation = ' . (int)($opts['subfolder_installation'] ?? 0) . ';
 						var gptranslateRewriteLanguageUrl = ' . (int)$opts['rewrite_language_url'] . ';
 						var gptranslateOmitPrefixOriginalLanguage = ' . (isset($opts['omit_prefix_original_language']) ? (int)$opts['omit_prefix_original_language'] : 0) . ';
 						var gptVersionNumeric = ' . 0 . ';
@@ -2011,6 +2030,85 @@ function gptranslate_toggle_serverside_handler() {
 		wp_send_json_error(array('message' => 'Error: ' . $e->getMessage()));
 	}
 }
+
+// ============================================================================
+// AJAX handler for getting already-translated URLs (crawler fast skip)
+// ============================================================================
+add_action('wp_ajax_gptranslate_get_translated_urls', function () {
+	check_ajax_referer('gptranslate_crawler_nonce', 'nonce');
+	if (!current_user_can('manage_options')) {
+		wp_send_json_error(array('message' => 'Unauthorized'));
+		return;
+	}
+	global $wpdb;
+	$table = $wpdb->prefix . 'gptranslate';
+
+	// Get enabled target languages (excluding the default/source language)
+	$opts = get_option('gptranslate_options', array());
+	$defaultLanguage = strtolower($opts['language'] ?? 'en');
+	$enabledLanguages = array_map('strtolower', $opts['languages'] ?? array());
+	$targetLanguages = array_values(array_filter($enabledLanguages, function($lang) use ($defaultLanguage) {
+		return $lang !== $defaultLanguage;
+	}));
+	$numTargetLanguages = count($targetLanguages);
+
+	if ($numTargetLanguages === 0) {
+		wp_send_json_success(array('urls' => array()));
+		return;
+	}
+
+	// Fetch all published rows: pagelink + languagetranslated
+	// pagelink already contains the language prefix (e.g. http://site/fr/page/)
+	// so we normalize it in PHP to group by the original URL
+	$rows = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		"SELECT pagelink, languagetranslated FROM {$table} WHERE published = 1", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		ARRAY_A
+	);
+
+	// Helper: strip language prefix from URL path
+	$stripLangPrefix = function($url) {
+		$cleaned = rtrim($url, '/');
+		$parsedUrl = parse_url($cleaned);
+		if ($parsedUrl === false) {
+			return $cleaned;
+		}
+		$pathname = isset($parsedUrl['path']) ? $parsedUrl['path'] : '/';
+		if (preg_match('#^/([a-z]{2}(-[a-z]{2})?)(?=/|$)#i', $pathname)) {
+			$pathname = preg_replace('#^/[a-z]{2}(-[a-z]{2})?#i', '', $pathname);
+			if (empty($pathname)) {
+				$pathname = '/';
+			}
+		}
+		$scheme = isset($parsedUrl['scheme']) ? $parsedUrl['scheme'] . '://' : '';
+		$host   = isset($parsedUrl['host'])   ? $parsedUrl['host']   : '';
+		$port   = isset($parsedUrl['port'])   ? ':' . $parsedUrl['port'] : '';
+		return $scheme . $host . $port . $pathname;
+	};
+
+	// Group by normalized URL → collect translated languages
+	$urlLangMap = array();
+	foreach ($rows as $row) {
+		$normalizedUrl = $stripLangPrefix($row['pagelink']);
+		$lang = strtolower($row['languagetranslated']);
+		if (!isset($urlLangMap[$normalizedUrl])) {
+			$urlLangMap[$normalizedUrl] = array();
+		}
+		if (!in_array($lang, $urlLangMap[$normalizedUrl])) {
+			$urlLangMap[$normalizedUrl][] = $lang;
+		}
+	}
+
+	// Keep only URLs where ALL target languages are present
+	$fullyTranslatedUrls = array();
+	foreach ($urlLangMap as $normalizedUrl => $translatedLangs) {
+		$missing = array_diff($targetLanguages, $translatedLangs);
+		if (empty($missing)) {
+			$fullyTranslatedUrls[] = $normalizedUrl;
+		}
+	}
+
+	wp_send_json_success(array('urls' => $fullyTranslatedUrls));
+});
 
 // ============================================================================
 // AJAX handler for testing API key validity
