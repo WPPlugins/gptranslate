@@ -4,7 +4,7 @@
  Plugin URI: https://gptranslate.storejextensions.org/
  Description: GPTranslate for Wordpress is the revolutionary multilanguage solution to automatically translate your Wordpress website thanks to the power of Artificial Intelligence like ChatGPT, Deepseek, Gemini,  Claude, DeepL and more. ⚠️GPTranslate FREE Mode active
  Author: JExtensions Store
- Version: 2.27
+ Version: 2.27.5
  Author URI: https://storejextensions.org
  License: GPLv2 or later
  License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -21,7 +21,7 @@ class GPTranslate {
     	return selected($current, $value, false);
     }
     
-    public static $pluginVersion = '2.27';
+    public static $pluginVersion = '2.27.5';
     
 	/**
 	 * Class constructor and settings inizializer with register_setting
@@ -32,7 +32,7 @@ class GPTranslate {
 		global $wpdb;
 		$this->table_name = $wpdb->prefix . 'gptranslate';
 
-		$this->version = '2.27';
+		$this->version = '2.27.5';
 		
 		$settings = get_option ( 'gptranslate_options', [ ] );
 
@@ -1595,7 +1595,7 @@ class GPTranslate {
 						 var chatgptResponsivevoiceReadingMode = "' . esc_js($settings['proxy_responsive_reading_mode']) . '";
 					     var chatgptChunksize = "' . esc_js($settings['chunksize']) . '";
 					     var chatgptCssSelectorLeafnodesExcluded = "' . esc_js(trim(preg_replace('/,+/', ',', str_ireplace(["\r", "\n"], ",", $settings['css_selector_leafnodes_excluded'])), ',')) . '";
-					     var chatgptWordsLeafnodesExcluded = "' . esc_js(rtrim($settings['words_leafnodes_excluded'], ', ')) . '";
+					     var chatgptWordsLeafnodesExcluded = "' . esc_js(trim(preg_replace('/,+/', ',', str_ireplace(["\r", "\n"], ",", $settings['words_leafnodes_excluded'])), ', ')) . '";
 					     var chatgptWordsMinLength = "' . (int)$settings['words_min_length'] . '";
 						 var chatgptFlattenInnerFormattingTags = ' . (int)($settings['flatten_inner_formatting_tags'] ?? 0) . ';
 						 var chatgptFlattenInnerFormattingTagsToRemove = "' . esc_js(str_ireplace('"', '', trim(trim(preg_replace('/,+/', ',', str_ireplace(["\r", "\n"], ",", ($settings['flatten_inner_formatting_tags_to_remove'] ?? 'strong,em,u,b,i'))), ',')))) . '";
@@ -1919,7 +1919,8 @@ add_action('admin_enqueue_scripts', function() {
 			'i18n_test_apikey_testing' => __('Testing...', 'gptranslate'),
 			'i18n_test_apikey_success' => __('API Key Valid', 'gptranslate'),
 			'i18n_test_apikey_error' => __('API Key Error', 'gptranslate'),
-			'i18n_test_apikey_empty' => __('Please enter an API Key first', 'gptranslate')
+			'i18n_test_apikey_empty' => __('Please enter an API Key first', 'gptranslate'),
+			'i18n_apikey_required' => __('API Key is required.', 'gptranslate')
 		]);
 	}
 });

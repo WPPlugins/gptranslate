@@ -89,6 +89,9 @@ echo '<div class="notice notice-warning is-dismissible"><p>⚠️ GPTranslate ru
 				    <option value='gpt-5-nano'<?php selected($options["chatgpt_model"] ?? "gpt-3.5-turbo", "gpt-5-nano"); ?>>GPT-5 Nano</option>
 				    <option value='gpt-5.1'<?php selected($options["chatgpt_model"] ?? "gpt-3.5-turbo", "gpt-5.1"); ?>>GPT-5.1</option>
 				    <option value='gpt-5.2'<?php selected($options["chatgpt_model"] ?? "gpt-3.5-turbo", "gpt-5.2"); ?>>GPT-5.2</option>
+					<option value='gpt-5.4-mini'<?php selected($options["chatgpt_model"] ?? "gpt-3.5-turbo", "gpt-5.4-mini"); ?>>GPT-5.4 Mini</option>
+				    <option value='gpt-5.4-nano'<?php selected($options["chatgpt_model"] ?? "gpt-3.5-turbo", "gpt-5.4-nano"); ?>>GPT-5.4 Nano</option>
+				    <option value='gpt-5.4'<?php selected($options["chatgpt_model"] ?? "gpt-3.5-turbo", "gpt-5.4"); ?>>GPT-5.4</option>
 				    <option value='deepseek-chat'<?php selected($options["chatgpt_model"] ?? "gpt-3.5-turbo", "deepseek-chat"); ?>>DeepSeek Chat</option>
 				    <option value='gemini-2.5-flash' <?php selected($options["chatgpt_model"] ?? "gpt-3.5-turbo", "gemini-2.5-flash"); ?>>Gemini 2.5 Flash</option>
 				    <option value='gemini-2.5-pro' <?php selected($options["chatgpt_model"] ?? "gpt-3.5-turbo", "gemini-2.5-pro"); ?>>Gemini 2.5 Pro</option>
@@ -1210,10 +1213,8 @@ echo '<div class="notice notice-warning is-dismissible"><p>⚠️ GPTranslate ru
 			<tr>
 	            <th scope='row'><label for='words_leafnodes_excluded'><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_WORDS_LEAFNODES_EXCLUDED')); ?></label></th>
 	            <td>
-	               <input type='text' name="gptranslate_options[words_leafnodes_excluded]"
-	                  id='words_leafnodes_excluded'
-	                  value='<?php echo esc_attr($options["words_leafnodes_excluded"] ?? ""); ?>'
-	                  class='large-text regular-text' />
+	               <textarea name="gptranslate_options[words_leafnodes_excluded]"
+	                  id='words_leafnodes_excluded' class='large-text' rows='5'><?php echo esc_textarea($options["words_leafnodes_excluded"] ?? ""); ?></textarea>
 	               <p class='description'><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_WORDS_LEAFNODES_EXCLUDED_DESC')); ?></p>
 	            </td>
 			</tr>
@@ -1636,6 +1637,16 @@ echo '<div class="notice notice-warning is-dismissible"><p>⚠️ GPTranslate ru
                      selected($options["popup_border_radius"] ?? "0", "18"); ?>>18px</option>
                   <option value='20'<?php
                      selected($options["popup_border_radius"] ?? "0", "20"); ?>>20px</option>
+				  <option value='22'<?php
+                     selected($options["popup_border_radius"] ?? "0", "22"); ?>>22px</option>
+				  <option value='24'<?php
+                     selected($options["popup_border_radius"] ?? "0", "24"); ?>>24px</option>
+				  <option value='26'<?php
+                     selected($options["popup_border_radius"] ?? "0", "26"); ?>>26px</option>
+				  <option value='28'<?php
+                     selected($options["popup_border_radius"] ?? "0", "28"); ?>>28px</option>
+				  <option value='30'<?php
+                     selected($options["popup_border_radius"] ?? "0", "30"); ?>>30px</option>
                </select>
                <p class='description'><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_WIDGET_BORDER_RADIUS_DESC')); ?></p>
             </td>

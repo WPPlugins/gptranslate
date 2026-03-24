@@ -1,9 +1,9 @@
 === GPTranslate - AI Multilingual Translator to Translate Websites with AI Translation Agents ===
 
-Tags: translation, multilingual, ai translation, website translation, translate website
+Tags: translate, multilingual, translation, language, localization
 Tested up to: 7.0
 Requires PHP: 7.2
-Stable tag: 2.27
+Stable tag: 2.27.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -248,6 +248,10 @@ Yes. GPTranslate does not use cookies and is fully GDPR-compliant.
 
 
 == Changelog ==
+
+= 2.27.5 =
+* Added latest ChatGPT 5.4 models
+* Modified exclude words field to use a multiline textarea for better management of multiple words and phrases
 
 = 2.27 =
 * Auto skip system to fully skip already translated URLs in the crawler, improving efficiency and preventing duplicate translations

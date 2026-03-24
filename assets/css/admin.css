@@ -750,6 +750,19 @@ div.wrap:has(#notranslations-notice) .button-warning.button-crawler {
   word-break: break-word;
 }
 
+.gpt-field-error {
+  border-color: #dc3232 !important;
+  box-shadow: 0 0 0 1px #dc3232 !important;
+}
+.gpt-validation-error {
+  display: block;
+  color: #dc3232;
+  font-size: 12px;
+  margin-top: 4px;
+  margin-left: 4px;
+  margin-right: 4px;
+}
+
 .gpt-drag-over-before {
   border-top: 3px solid #2271b1;
   box-shadow: 0 -2px 6px rgba(34, 113, 177, 0.35);
