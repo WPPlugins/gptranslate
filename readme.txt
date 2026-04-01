@@ -3,7 +3,7 @@
 Tags: translate, multilingual, translation, language, localization
 Tested up to: 7.0
 Requires PHP: 7.2
-Stable tag: 2.27.5
+Stable tag: 2.27.10
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -248,6 +248,11 @@ Yes. GPTranslate does not use cookies and is fully GDPR-compliant.
 
 
 == Changelog ==
+
+= 2.27.10 =
+* Added JavaScript code compatibility integration with optimizers plugins like WPRocket, WP Optimize, etc. to prevent translation conflicts with minification and caching optimizations
+* Added SEOPress integration with custom title and description filters, preventing translation override conflicts
+* Added Dublin Core tags support (dc:title, dc:description, dc:language) with full server-side and client-side translation across all parsing methods
 
 = 2.27.5 =
 * Added latest ChatGPT 5.4 models

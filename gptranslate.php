@@ -4,13 +4,15 @@
  Plugin URI: https://gptranslate.storejextensions.org/
  Description: GPTranslate for Wordpress is the revolutionary multilanguage solution to automatically translate your Wordpress website thanks to the power of Artificial Intelligence like ChatGPT, Deepseek, Gemini,  Claude, DeepL and more. ⚠️GPTranslate FREE Mode active
  Author: JExtensions Store
- Version: 2.27.5
+ Version: 2.27.10
  Author URI: https://storejextensions.org
  License: GPLv2 or later
  License URI: https://www.gnu.org/licenses/gpl-2.0.html
 */
 
 if (!defined('ABSPATH')) exit;
+
+require_once plugin_dir_path(__FILE__) . 'includes/class-gptranslate-optimizer-compat.php';
 
 class GPTranslate {
     private static $instance = null;
@@ -21,7 +23,7 @@ class GPTranslate {
     	return selected($current, $value, false);
     }
     
-    public static $pluginVersion = '2.27.5';
+    public static $pluginVersion = '2.27.10';
     
 	/**
 	 * Class constructor and settings inizializer with register_setting
@@ -32,7 +34,7 @@ class GPTranslate {
 		global $wpdb;
 		$this->table_name = $wpdb->prefix . 'gptranslate';
 
-		$this->version = '2.27.5';
+		$this->version = '2.27.10';
 		
 		$settings = get_option ( 'gptranslate_options', [ ] );
 
@@ -1565,6 +1567,7 @@ class GPTranslate {
 					     var gptAutoSetLanguageDirection = ' . (int)$settings['auto_set_language_direction'] . ';
 					     var gptServersideTranslations = ' . (int)$settings['serverside_translations'] . ';
 						 var gptServersideTranslationsLanguageSwitchingMode = "' . $settings ['serverside_translations_language_switching_mode'] . '";
+						 var gptServersideTranslationsMatchquotes = ' . (int)$settings['serverside_translations_matchquotes'] . ';
 					     var gptRewritePageLinks = ' . (int)$settings['rewrite_page_links'] . ';
 						 var gptRewriteFormActions = ' . (int)$settings['rewrite_form_actions'] . ';
 						 var gptTransliterateUrls = ' . (int)$settings ['transliterate_urls'] . ';
@@ -1619,7 +1622,7 @@ class GPTranslate {
 		
 		// Inject it AFTER gptranslate-main-inline
 		wp_add_inline_script('gptranslate-main-inline', $inlineScript);
-    		
+
 		wp_register_script('gptranslate-js-specs', '', [], $this->version, true);
 		wp_enqueue_script('gptranslate-js-specs');
 		wp_add_inline_script('gptranslate-js-specs', 'window.gptranslateSettings = window.gptranslateSettings || {};
@@ -1650,24 +1653,24 @@ class GPTranslate {
 				  "flag_style": "' . $settings['flag_style'] . '",
 				  "widget_max_height": ' . (int)$settings['widget_max_height'] . '
 		};');
-    		
+
 		$languageStringsScript = '';
-    		
+
 		// Generic translations
 		$labels = [
 			'TRANSLATING',
-  			'TRANSLATING_WAIT',
+			'TRANSLATING_WAIT',
 			'TRANSLATING_COMPLETE',
 			'READING_INPROGRESS',
 			'READING_END',
 			'READING_EMPTY',
 			'CHOOSE_LANGUAGE'
 		];
-    		
+
 		foreach ($labels as $label) {
 			$languageStringsScript .= 'var PLG_GPTRANSLATE_' . $label . '="' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_' . $label)) . '";' . PHP_EOL;
 		}
-    		
+
 		$languages = [
 				'AF', 'SQ', 'AM', 'AR', 'HY', 'AZ', 'EU', 'BE', 'BN', 'BS', 'BG', 'CA', 'CEB', 'NY',
 				'ZH', 'CO', 'HR', 'CS', 'DA', 'NL', 'EN', 'EO', 'ET', 'TL', 'FI', 'FR',
@@ -1679,16 +1682,16 @@ class GPTranslate {
 				'UR', 'UZ', 'VI', 'CY', 'XH', 'YI', 'YO', 'ZU', 'ZT'
 		];
 		
-    		
+
 		foreach ($languages as $lang) {
 			$languageStringsScript .= 'var PLG_GPTRANSLATE_LANGUAGE_NAME_' . $lang . '="' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_LANGUAGE_NAME_' . $lang)) . '";' . PHP_EOL;
 		}
-    		
+
 		wp_register_script('gptranslate-js-language-strings', '', [], $this->version, true);
 		wp_enqueue_script('gptranslate-js-language-strings');
 		wp_add_inline_script('gptranslate-js-language-strings', $languageStringsScript);
-    	
-		
+
+
 		// Dictionary
 		$words_leafnodes_excluded_bylanguage_repeatable = $settings['words_leafnodes_excluded_bylanguage_repeatable'];
 		if ($words_leafnodes_excluded_bylanguage_repeatable) {
@@ -1715,7 +1718,7 @@ class GPTranslate {
 			wp_enqueue_script('gptranslate-js-word-leafones-excluded-language');
 			wp_add_inline_script(
 				'gptranslate-js-word-leafones-excluded-language',
-					'var chatgptWordsLeafnodesExcludedByLanguage = ' . $formatted_json . ';' 
+					'var chatgptWordsLeafnodesExcludedByLanguage = ' . $formatted_json . ';'
 			);
 		}
 		
@@ -3293,3 +3296,15 @@ function gpt_handle_request( WP_REST_Request $request ) {
 
 // Instantiate and run the app
 GPTranslate::get_instance();
+
+// Optimizer compatibility – Phase 1 (early).
+// PHP-side exclusion filters must be registered at plugin load time so they
+// are in place before any optimizer (e.g. WP Rocket) reads them during its
+// own initialisation. Never runs in wp-admin (handled inside init_early).
+GPTranslate_Optimizer_Compat::init_early();
+
+// Optimizer compatibility – Phase 2 (late).
+// HTML tag-manipulation filters (script_loader_tag, wp_inline_script_tag)
+// are registered here, after GPTranslate has decided whether to enqueue
+// scripts on this page. Bails immediately if gptranslate-main is not queued.
+add_action( 'wp_enqueue_scripts', [ 'GPTranslate_Optimizer_Compat', 'init_late' ], 999 );

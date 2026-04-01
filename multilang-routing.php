@@ -948,8 +948,154 @@ if (! is_admin ()) {
 		if (function_exists('seopress_init')) {
 			remove_action('wp_head', 'seopress_canonical', 1);
 			add_filter('seopress_titles_canonical', '__return_false');
+
+			// ------------------------------------------------------------------
+			// Translate SEOPress title and description for translated pages
+			// ------------------------------------------------------------------
+			add_filter('seopress_titles_title', function($title) use ($settings) {
+				if (!defined('GPTRANSLATE_CURRENT_LANG')) {
+					return $title;
+				}
+
+				$current_lang = GPTRANSLATE_CURRENT_LANG;
+				$default_lang = get_option('gptranslate_default_language', 'en');
+
+				// Only translate if current language is different from default
+				if ($current_lang === $default_lang) {
+					return $title;
+				}
+
+				global $wpdb;
+
+				// Build the current page URL for translation lookup
+				$publicRequestUri = $GLOBALS['gptranslate_public_request_uri'] ?? '';
+
+				if (!empty($publicRequestUri)) {
+					$homeParts = wp_parse_url(home_url());
+					$origin = ($homeParts['scheme'] ?? 'http') . '://' . ($homeParts['host'] ?? '');
+					if (!empty($homeParts['port'])) {
+						$origin .= ':' . $homeParts['port'];
+					}
+					$pageLink = $origin . $publicRequestUri;
+				} else {
+					global $wp;
+					$current_path = $wp->request ?? '';
+					$current_path = preg_replace('#^[a-z]{2}/#', '', $current_path);
+					$pageLink = home_url('/' . $current_lang . '/' . ltrim($current_path, '/'));
+				}
+
+				// Look up translations from GPTranslate DB
+				$row = $wpdb->get_row($wpdb->prepare(
+					"SELECT translations, alt_translations FROM {$wpdb->prefix}gptranslate WHERE pagelink = %s AND languagetranslated = %s AND published = 1 LIMIT 1",
+					rtrim($pageLink, '/'),
+					$current_lang
+				), ARRAY_A);
+
+				if (!$row) {
+					return $title;
+				}
+
+				// Merge translations and alt_translations
+				$translations = json_decode($row['translations'], true) ?? [];
+				$alt_translations = json_decode($row['alt_translations'], true) ?? [];
+				$all_translations = array_merge($translations, $alt_translations);
+
+				// Sort by key length (longest first) for better matching
+				uksort($all_translations, fn($a, $b) => strlen($b) - strlen($a));
+
+				// Apply translations to title (case-insensitive, partial match)
+				$translated_title = $title;
+				$case_insensitive = !empty($settings['serverside_translations_caseinsensitive']);
+
+				foreach ($all_translations as $original => $translated) {
+					$prev = $translated_title;
+					if ($case_insensitive) {
+						$translated_title = str_ireplace(trim($original), $translated, $translated_title);
+					} else {
+						$translated_title = str_replace(trim($original), $translated, $translated_title);
+					}
+					// Stop after first match (same logic as server-side translation)
+					if ($translated_title !== $prev) {
+						break;
+					}
+				}
+
+				return $translated_title;
+			});
+
+			// Translate SEOPress meta description
+			add_filter('seopress_titles_desc', function($description) use ($settings) {
+				if (!defined('GPTRANSLATE_CURRENT_LANG')) {
+					return $description;
+				}
+
+				$current_lang = GPTRANSLATE_CURRENT_LANG;
+				$default_lang = get_option('gptranslate_default_language', 'en');
+
+				// Only translate if current language is different from default
+				if ($current_lang === $default_lang) {
+					return $description;
+				}
+
+				global $wpdb;
+
+				// Build the current page URL for translation lookup
+				$publicRequestUri = $GLOBALS['gptranslate_public_request_uri'] ?? '';
+
+				if (!empty($publicRequestUri)) {
+					$homeParts = wp_parse_url(home_url());
+					$origin = ($homeParts['scheme'] ?? 'http') . '://' . ($homeParts['host'] ?? '');
+					if (!empty($homeParts['port'])) {
+						$origin .= ':' . $homeParts['port'];
+					}
+					$pageLink = $origin . $publicRequestUri;
+				} else {
+					global $wp;
+					$current_path = $wp->request ?? '';
+					$current_path = preg_replace('#^[a-z]{2}/#', '', $current_path);
+					$pageLink = home_url('/' . $current_lang . '/' . ltrim($current_path, '/'));
+				}
+
+				// Look up translations from GPTranslate DB
+				$row = $wpdb->get_row($wpdb->prepare(
+					"SELECT translations, alt_translations FROM {$wpdb->prefix}gptranslate WHERE pagelink = %s AND languagetranslated = %s AND published = 1 LIMIT 1",
+					rtrim($pageLink, '/'),
+					$current_lang
+				), ARRAY_A);
+
+				if (!$row) {
+					return $description;
+				}
+
+				// Merge translations and alt_translations
+				$translations = json_decode($row['translations'], true) ?? [];
+				$alt_translations = json_decode($row['alt_translations'], true) ?? [];
+				$all_translations = array_merge($translations, $alt_translations);
+
+				// Sort by key length (longest first) for better matching
+				uksort($all_translations, fn($a, $b) => strlen($b) - strlen($a));
+
+				// Apply translations to description (case-insensitive, partial match)
+				$translated_desc = $description;
+				$case_insensitive = !empty($settings['serverside_translations_caseinsensitive']);
+
+				foreach ($all_translations as $original => $translated) {
+					$prev = $translated_desc;
+					if ($case_insensitive) {
+						$translated_desc = str_ireplace(trim($original), $translated, $translated_desc);
+					} else {
+						$translated_desc = str_replace(trim($original), $translated, $translated_desc);
+					}
+					// Stop after first match
+					if ($translated_desc !== $prev) {
+						break;
+					}
+				}
+
+				return $translated_desc;
+			});
 		}
-		
+
 		// ------------------------------------------------------------------
 		// Remove canonical from The SEO Framework
 		// ------------------------------------------------------------------
@@ -1146,6 +1292,13 @@ if (! is_admin ()) {
 				$html
 			);
 			
+			// Replace dc.language (Dublin Core) with the same locale format as og:locale
+			$html = preg_replace(
+				'/<meta\s+name=["\']dc\.language["\']\s+content=["\'][^"\']*["\']\s*\/?>/i',
+				'<meta name="dc.language" content="' . esc_attr($og_locale) . '" />',
+				$html
+			);
+
 			// Replace og:url with the translated canonical URL (use the same URL as canonical)
 			if (!empty($GLOBALS['gptranslate_canonical_url'])) {
 				$translatedUrl = $GLOBALS['gptranslate_canonical_url'];
