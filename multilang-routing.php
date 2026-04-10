@@ -748,11 +748,17 @@ if (! is_admin ()) {
 					$site_url = home_url();
 					$parsed_site_url = wp_parse_url($site_url);
 					$base_path = rtrim($parsed_site_url['path'] ?? '', '');
-					
-					return preg_replace_callback('#<a\s[^>]*href=["\']([^"\']+)["\']#i', function ($matches) use ($current_lang, $gpt_supported_languages, $parsed_site_url, $base_path, $site_url, $settings) {
+					$exclusions = $settings['rewrite_page_links_exclusions'] ?? '';
+
+					return preg_replace_callback('#<a\s[^>]*href=["\']([^"\']+)["\']#i', function ($matches) use ($current_lang, $gpt_supported_languages, $parsed_site_url, $base_path, $site_url, $settings, $exclusions) {
 						$original_url = $matches[1];
 						$url = $original_url;
-						
+
+						// Check if link should be excluded from rewriting
+						if (gptranslate_should_exclude_link($url, $exclusions)) {
+							return $matches[0];
+						}
+
 						// Skip image links (lightbox etc.)
 						$allowed_extensions  = [
 								'jpg', 'jpeg', 'png', 'gif', 'webp', 'webm', 'svg', 'mp4', 'mp3',

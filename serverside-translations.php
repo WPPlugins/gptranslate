@@ -27,7 +27,7 @@ add_action ( 'template_redirect', function () {
 		$text = trim($text);
 		return $text;
 	}
-	
+
 	// Normalizza senza trim per preservare spazi iniziali/finali (utile per SimpleHTMLDOM).
 	function normalizeTextNoTrim($text) {
 		$text = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
@@ -35,7 +35,7 @@ add_action ( 'template_redirect', function () {
 		$text = preg_replace('/\s+/u', ' ', $text); // spazi multipli -> singolo spazio
 		return $text;
 	}
-	
+
 	ob_start ( function ($html) use ($uri, $settings) {
 		global $wpdb;
 
@@ -350,7 +350,13 @@ add_action ( 'template_redirect', function () {
 					}, $html);
 				}
 			}
-			
+
+			// Translate iframe locale parameter (e.g. Stripe payment forms)
+			if (! empty ( $settings ['translate_iframe_locale'] )) {
+				$currentLangCode = strtolower(explode('-', $currentLanguage)[0]);
+				$html = preg_replace('/(<iframe[^>]*\bsrc=["\'"])([^"\']*?locale=)[a-z]{2}([^"\']*["\'])/i', '$1${2}' . $currentLangCode . '$3', $html);
+			}
+
 			// Translate <meta name="description" content="...">
 			$html = preg_replace_callback(
 				'~<meta\s+(?:name|property)=["\'](?:description|og:description|twitter:description|dc\.description)["\']\s+content=["\'](.*?)["\'][^>]*>~i',
@@ -419,13 +425,19 @@ add_action ( 'template_redirect', function () {
 			
 			// Replace page links in <a href="..."> tags based on translated aliases
 			if (!empty($translatedAliasesMap) || !empty($translatedAliasesRelativeMap)) {
+				$exclusions = $settings['rewrite_page_links_exclusions'] ?? '';
 				$html = preg_replace_callback(
 						'/<a\s+([^>]*\s)?href\s*=\s*(["\'])(.*?)\2([^>]*)>/i',
-						function($matches) use ($translatedAliasesMap, $translatedAliasesRelativeMap, $settings) {
+						function($matches) use ($translatedAliasesMap, $translatedAliasesRelativeMap, $settings, $exclusions) {
 							$fullTag = $matches[0];
 							$quote = $matches[2];
 							$href = $matches[3];
-							
+
+							// Check if link should be excluded from rewriting
+							if (gptranslate_should_exclude_link($href, $exclusions)) {
+								return $fullTag;
+							}
+
 							// Decode href attribute to match database entries
 							$decodedHref = rawurldecode(html_entity_decode($href, ENT_QUOTES, 'UTF-8'));
 
@@ -444,11 +456,11 @@ add_action ( 'template_redirect', function () {
 								$queryString = '?' . $parts[1];
 							}
 							$originalPathBeforeNormalization = $decodedHref;
-							
+
 							$decodedHref = gpt_trailingslashit_url($decodedHref);
-							
+
 							$translatedAlias = null;
-							
+
 							// First pass, check in absolute URLs
 							if (isset($translatedAliasesMap[$decodedHref])) {
 								$translatedAlias = $translatedAliasesMap[$decodedHref];
@@ -457,7 +469,7 @@ add_action ( 'template_redirect', function () {
 							elseif (isset($translatedAliasesRelativeMap[$decodedHref])) {
 								$translatedAlias = $translatedAliasesRelativeMap[$decodedHref];
 							}
-							
+
 							// If found a translated alias, replace href and add data-originalhref if not present
 							if ($translatedAlias) {
 								$finalHref = $translatedAlias . $queryString . $hashFragment;
@@ -586,7 +598,7 @@ add_action ( 'template_redirect', function () {
 			try {
 				$translationsArray = json_decode ( $row['translations'], true ) ?? [ ];
 				$altTranslationsArray = json_decode ( $row['alt_translations'] ?? '', true ) ?: [ ];
-				
+
 				// Sort the translation keys in descending order by length.
 				uksort ( $translationsArray, function ( $a, $b ) {
 					return strlen ( $b ) - strlen ( $a );
@@ -760,10 +772,16 @@ add_action ( 'template_redirect', function () {
 				
 				// Replace page links in <a href="..."> tags based on translated aliases
 				if (!empty($translatedAliasesMap) || !empty($translatedAliasesRelativeMap)) {
+					$exclusions = $settings['rewrite_page_links_exclusions'] ?? '';
 					$linkNodes = $xpath->query('//a[@href]');
 					foreach ($linkNodes as $linkNode) {
 						$href = $linkNode->getAttribute('href');
-						
+
+						// Check if link should be excluded from rewriting
+						if (gptranslate_should_exclude_link($href, $exclusions)) {
+							continue;
+						}
+
 						// Decode href attribute (WordPress-style, KEEP trailing slash)
 						$decodedHref = rawurldecode(html_entity_decode($href, ENT_QUOTES, 'UTF-8'));
 
@@ -974,7 +992,20 @@ add_action ( 'template_redirect', function () {
 						}
 					}
 				}
-				
+
+				// Translate iframe locale parameter (e.g. Stripe payment forms)
+				if (! empty ( $settings ['translate_iframe_locale'] )) {
+					$currentLangCode = strtolower(explode('-', $currentLanguage)[0]);
+					$iframeNodes = $xpath->query ( '//iframe[@src]' );
+					foreach ( $iframeNodes as $iframeNode ) {
+						$src = $iframeNode->getAttribute ( 'src' );
+						if (strpos ( $src, 'locale=' ) !== false) {
+							$translatedSrc = preg_replace ( '/locale=[a-z]{2}/i', 'locale=' . $currentLangCode, $src );
+							$iframeNode->setAttribute ( 'src', $translatedSrc );
+						}
+					}
+				}
+
 				// Translate meta descriptions (standard, Open Graph, Twitter, Dublin Core)
 				$metaDescriptions = $xpath->query(
 					'//meta[
@@ -1139,7 +1170,7 @@ add_action ( 'template_redirect', function () {
 			try {
 				$translationsArray = json_decode($row['translations'], true) ?? [];
 				$altTranslationsArray = json_decode($row['alt_translations'] ?? '', true) ?: [];
-				
+
 				// Sort translations by descending key length
 				uksort($translationsArray, function ($a, $b) {
 					return strlen($b) - strlen($a);
@@ -1224,9 +1255,15 @@ add_action ( 'template_redirect', function () {
 				
 				// Replace page links in <a href="..."> tags based on translated aliases
 				if (!empty($translatedAliasesMap) || !empty($translatedAliasesRelativeMap)) {
+					$exclusions = $settings['rewrite_page_links_exclusions'] ?? '';
 					foreach ($htmlObj->find('a[href]') as $linkNode) {
 						$href = $linkNode->href;
-						
+
+						// Check if link should be excluded from rewriting
+						if (gptranslate_should_exclude_link($href, $exclusions)) {
+							continue;
+						}
+
 						// Decode href attribute (WordPress-style, KEEP trailing slash)
 						$decodedHref = rawurldecode(html_entity_decode($href, ENT_QUOTES, 'UTF-8'));
 
@@ -1434,7 +1471,18 @@ add_action ( 'template_redirect', function () {
 						}
 					}
 				}
-				
+
+				// Translate iframe locale parameter (e.g. Stripe payment forms)
+				if (! empty($settings['translate_iframe_locale'])) {
+					$currentLangCode = strtolower(explode('-', $currentLanguage)[0]);
+					foreach ($htmlObj->find('iframe[src]') as $iframeNode) {
+						$src = $iframeNode->src;
+						if (strpos($src, 'locale=') !== false) {
+							$iframeNode->src = preg_replace('/locale=[a-z]{2}/i', 'locale=' . $currentLangCode, $src);
+						}
+					}
+				}
+
 				// Translate <meta name="description">
 				foreach ($htmlObj->find('meta[name=description], meta[name=twitter:description], meta[property=og:description], meta[name=dc.description]') as $metaNode) {
 					$contentValue = $metaNode->content;
@@ -1520,7 +1568,7 @@ add_action ( 'template_redirect', function () {
 			try {
 				$translationsArray = json_decode($row['translations'], true) ?? [];
 				$altTranslationsArray = json_decode($row['alt_translations'] ?? '', true) ?: [];
-				
+
 				// Do body page translations replacements
 				uksort($translationsArray, function ($a, $b) {
 					return strlen($b) - strlen($a);

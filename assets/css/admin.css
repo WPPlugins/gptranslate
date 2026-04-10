@@ -1,4 +1,5 @@
 #wpbody-content > h1 {
+	position: relative;
     color: #1d2327;
     font-size: 2em;
     margin: 0;
@@ -519,6 +520,7 @@ table tr.alt_translations_0 {
 }
 
 div.exportimportbtns {
+	position: relative;
 	display: flex;
 	justify-content: flex-end;
     margin-top: -40px;
@@ -880,4 +882,150 @@ body[class*="branch-7"] .gpt-apikey-wrap .dashicons,
 body[class*="branch-8"] .gpt-apikey-wrap .dashicons,
 body[class*="branch-9"] .gpt-apikey-wrap .dashicons {
     margin-top: 5px;
+}
+
+/* Rate us button & review modal */
+#gpt-rate-btn {
+    position: absolute;
+    top: 5px;
+    right: 0;
+    z-index: 9990;
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    background: #fff;
+    border: 1px solid #ddd;
+    border-right: none;
+    border-radius: 4px 0 0 4px;
+    padding: 5px 10px 5px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #444;
+    cursor: pointer;
+    box-shadow: -2px 2px 6px rgba(0, 0, 0, .08);
+    transition: background .15s;
+    display: none;
+}
+
+#gpt-rate-btn:hover {
+    background: #fafafa;
+}
+
+#gpt-rate-btn .gpt-heart {
+    color: #e03e3e;
+    font-size: 13px;
+}
+
+#gpt-rate-btn .gpt-stars {
+    color: #f0b429;
+    letter-spacing: 1px;
+}
+
+#gpt-review-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 0, 0, .45);
+    z-index: 99998;
+    align-items: center;
+    justify-content: center;
+}
+
+#gpt-review-overlay.open {
+    display: flex;
+}
+
+#gpt-review-box {
+    background: #fff;
+    border-radius: 8px;
+    padding: 30px 32px 24px;
+    max-width: 400px;
+    width: 90%;
+    box-shadow: 0 8px 32px rgba(0, 0, 0, .22);
+    position: relative;
+    text-align: center;
+}
+
+#gpt-review-close {
+    position: absolute;
+    top: 10px;
+    right: 14px;
+    background: none;
+    border: none;
+    font-size: 20px;
+    cursor: pointer;
+    color: #aaa;
+    line-height: 1;
+}
+
+#gpt-review-close:hover {
+    color: #555;
+}
+
+.gpt-review-stars {
+    color: #f0b429;
+    font-size: 26px;
+    letter-spacing: 3px;
+    margin: 4px 0 10px;
+}
+
+.gpt-review-title {
+    margin: 0 0 10px;
+    font-size: 16px;
+    font-weight: 700;
+    color: #1d2327;
+}
+
+.gpt-review-desc {
+    margin: 0 0 20px;
+    color: #555;
+    font-size: 13px;
+    line-height: 1.65;
+}
+
+.gpt-review-cta {
+    display: inline-block;
+    background: #2271b1;
+    color: #fff !important;
+    padding: 9px 22px;
+    border-radius: 4px;
+    text-decoration: none !important;
+    font-size: 13px;
+    font-weight: 600;
+    margin-bottom: 16px;
+}
+
+.gpt-review-cta:hover {
+    background: #135e96;
+}
+
+.gpt-review-links {
+    font-size: 12px;
+}
+
+.gpt-review-links a {
+    color: #aaa;
+    text-decoration: none;
+    margin: 0 8px;
+}
+
+.gpt-review-links a:hover {
+    color: #777;
+}
+
+.gpt-review-footer {
+    margin-top: 18px;
+    padding-top: 14px;
+    border-top: 1px solid #f0f0f0;
+    font-size: 11px;
+    color: #bbb;
+}
+
+.gpt-review-footer a {
+    color: #bbb;
+    text-decoration: none;
+}
+
+.gpt-review-footer a:hover {
+    color: #888;
 }

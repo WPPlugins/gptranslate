@@ -4,7 +4,7 @@
  Plugin URI: https://gptranslate.storejextensions.org/
  Description: GPTranslate for Wordpress is the revolutionary multilanguage solution to automatically translate your Wordpress website thanks to the power of Artificial Intelligence like ChatGPT, Deepseek, Gemini,  Claude, DeepL and more. ⚠️GPTranslate FREE Mode active
  Author: JExtensions Store
- Version: 2.27.10
+ Version: 2.28
  Author URI: https://storejextensions.org
  License: GPLv2 or later
  License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -23,7 +23,7 @@ class GPTranslate {
     	return selected($current, $value, false);
     }
     
-    public static $pluginVersion = '2.27.10';
+    public static $pluginVersion = '2.28';
     
 	/**
 	 * Class constructor and settings inizializer with register_setting
@@ -34,7 +34,7 @@ class GPTranslate {
 		global $wpdb;
 		$this->table_name = $wpdb->prefix . 'gptranslate';
 
-		$this->version = '2.27.10';
+		$this->version = '2.28';
 		
 		$settings = get_option ( 'gptranslate_options', [ ] );
 
@@ -176,7 +176,38 @@ class GPTranslate {
 				}
 			}
 		}
-		
+
+		/**
+		 * Global helper function to check if a link should be excluded from rewriting
+		 */
+		if (!function_exists('gptranslate_should_exclude_link')) {
+			function gptranslate_should_exclude_link($href, $exclusions_raw) {
+				if (empty($exclusions_raw)) {
+					return false;
+				}
+
+				// Parse exclusion patterns: split by comma and newline, trim whitespace
+				$exclusion_patterns = explode(',', trim(preg_replace('/,+/', ',', str_ireplace(["\r", "\n"], ',', $exclusions_raw)), ','));
+
+				// Decode href for comparison
+				$decoded_href = rawurldecode(html_entity_decode($href, ENT_QUOTES, 'UTF-8'));
+
+				// Check each pattern using case-insensitive substring matching
+				foreach ($exclusion_patterns as $pattern) {
+					$pattern = trim($pattern);
+					if (empty($pattern)) {
+						continue;
+					}
+					// Case-insensitive substring match
+					if (stripos($decoded_href, $pattern) !== false) {
+						return true;
+					}
+				}
+
+				return false;
+			}
+		}
+
 		// Include various functions like multilanguage URLs, hreflang tag, HTML lang attribute rewriting
 		require_once plugin_dir_path(__FILE__) . 'multilang-routing.php';
 		
@@ -334,11 +365,56 @@ class GPTranslate {
 			}
 		});
 
+		// Handle review notice dismiss/remind actions
+		add_action('admin_post_gptranslate_review_dismiss', function() {
+			check_admin_referer('gptranslate_review_dismiss');
+			$type = isset($_GET['type']) ? sanitize_key($_GET['type']) : 'forever';
+			if ($type === 'later') {
+				update_option('gptranslate_review_remind_later', time() + 14 * DAY_IN_SECONDS);
+			} else {
+				update_option('gptranslate_review_dismissed', true);
+			}
+			$redirect = wp_get_referer();
+			wp_safe_redirect($redirect ? $redirect : admin_url('admin.php?page=gptranslate-settings'));
+			exit;
+		});
+
 		// Add hook for admin menu links
 		add_action ( 'admin_menu', [ 
 				$this,
 				'admin_menu'
 		] );
+
+		// Review button on all GPTranslate admin pages
+		add_action('admin_footer', function() {
+			$screen = get_current_screen();
+			if (!$screen || strpos($screen->id, 'gptranslate') === false) return;
+			$dismissed = get_option('gptranslate_review_dismissed');
+			$remind    = get_option('gptranslate_review_remind_later');
+			if ($dismissed || ($remind && time() < (int)$remind)) return;
+			$url_review  = 'https://wordpress.org/plugins/gptranslate/';
+			$url_later   = esc_url(wp_nonce_url(admin_url('admin-post.php?action=gptranslate_review_dismiss&type=later'),   'gptranslate_review_dismiss'));
+			$url_forever = esc_url(wp_nonce_url(admin_url('admin-post.php?action=gptranslate_review_dismiss&type=forever'), 'gptranslate_review_dismiss'));
+			?>
+<button type="button" id="gpt-rate-btn" onclick="document.getElementById('gpt-review-overlay').classList.add('open')">
+    <span class="gpt-heart">&#10084;</span> Rate us <span class="gpt-stars">&#9733;&#9733;&#9733;&#9733;&#9733;</span>
+</button>
+<div id="gpt-review-overlay" onclick="if(event.target===this)this.classList.remove('open')">
+    <div id="gpt-review-box">
+        <button type="button" id="gpt-review-close" onclick="document.getElementById('gpt-review-overlay').classList.remove('open')" title="Close">&times;</button>
+        <div class="gpt-review-stars">&#9733;&#9733;&#9733;&#9733;&#9733;</div>
+        <h3 class="gpt-review-title">Enjoying GPTranslate?</h3>
+        <p class="gpt-review-desc">If GPTranslate has been helpful for your site, please take a moment to leave a 5-star review on WordPress.org — your feedback really helps the plugin grow and improve!</p>
+        <a href="<?php echo esc_url($url_review); ?>" target="_blank" rel="noopener" class="gpt-review-cta">&#11088; Leave a 5-star review</a>
+        <div class="gpt-review-links">
+            <a href="<?php echo $url_later; ?>">&#128337; Remind me later</a>
+            <a href="<?php echo $url_forever; ?>">&#10003; Already did</a>
+        </div>
+        <div class="gpt-review-footer">Made with <span style="color:#e03e3e;">&#10084;</span> by <a href="https://storejextensions.org" target="_blank" rel="noopener">JExtensions Store</a></div>
+    </div>
+</div>
+			<?php
+		});
 
 		// Add hook for record saving/deleting
 		add_action ( 'admin_post_save_gptranslate_record', [ 
@@ -402,7 +478,7 @@ class GPTranslate {
 
         require_once(ABSPATH . 'wp-admin/includes/upgrade.php');
         dbDelta($sql);
-        
+
         // Valori di default
         $default_options = [
         		'google_translate_engine' => '1',
@@ -434,6 +510,7 @@ class GPTranslate {
         		'rewrite_language_alias' => '0',
         		'rewrite_language_alias_original_language' => '0',
         		'rewrite_page_links' => '0',
+        		'rewrite_page_links_exclusions' => '',
         		'rewrite_form_actions' => '0',
         		'transliterate_urls' => '0',
         		'omit_prefix_original_language' => '0',
@@ -447,6 +524,7 @@ class GPTranslate {
         		'translate_altimages' => '0',
         		'css_selector_classes_translate_altimages_excluded' => '',
         		'translate_srcimages' => '0',
+        		'translate_iframe_locale' => '0',
         		'translate_titles' => '0',
         		'translate_values' => '0',
         		'metadata_chosen_engine' => '0',
@@ -889,6 +967,8 @@ class GPTranslate {
 						const PLG_GPTRANSLATE_CRAWLER_EXPORT_XMLSITEMAP = "' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_CRAWLER_EXPORT_XMLSITEMAP')) . '";
 						const PLG_GPTRANSLATE_CRAWLER_SINGLE_URL_OPTION = "' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_CRAWLER_SINGLE_URL_OPTION')) . '";
 						const PLG_GPTRANSLATE_CRAWLER_SITEMAP_URL_LABEL = "' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_CRAWLER_SITEMAP_URL_LABEL')) . '";
+						const PLG_GPTRANSLATE_CRAWLER_SITEMAP_LANGUAGE_LABEL = "' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_CRAWLER_SITEMAP_LANGUAGE_LABEL')) . '";
+						const PLG_GPTRANSLATE_CRAWLER_SITEMAP_ALL_LANGUAGES = "' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_CRAWLER_SITEMAP_ALL_LANGUAGES')) . '";
 						const PLG_GPTRANSLATE_CRAWLER_SITEMAP_COPIED = "' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_CRAWLER_SITEMAP_COPIED')) . '";
 						const PLG_GPTRANSLATE_CRAWLER_URL_SKIPPED = "' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_CRAWLER_URL_SKIPPED')) . '";
 						const PLG_GPTRANSLATE_CRAWLER_BATCH_URLS_OPTION = "' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_CRAWLER_BATCH_URLS_OPTION')) . '";
@@ -903,6 +983,7 @@ class GPTranslate {
 						var gptranslateRewriteLanguageUrl = ' . (int)$opts['rewrite_language_url'] . ';
 						var gptranslateOmitPrefixOriginalLanguage = ' . (isset($opts['omit_prefix_original_language']) ? (int)$opts['omit_prefix_original_language'] : 0) . ';
 						var gptVersionNumeric = ' . 0 . ';
+						var gptranslateSitemapAvailableLanguages = ' . wp_json_encode(gptranslate_get_available_languages()) . ';
 				   </script>';
 				        	
         	
@@ -1529,6 +1610,9 @@ class GPTranslate {
 		if(!isset($settings ['rewrite_form_actions'])) {
 			$settings ['rewrite_form_actions'] = 0;
 		}
+		if(!isset($settings ['translate_iframe_locale'])) {
+			$settings ['translate_iframe_locale'] = 0;
+		}
 		
 		wp_register_script('gptranslate-main-inline', '', [], $this->version, true);
 		wp_enqueue_script('gptranslate-main-inline');
@@ -1569,6 +1653,7 @@ class GPTranslate {
 						 var gptServersideTranslationsLanguageSwitchingMode = "' . $settings ['serverside_translations_language_switching_mode'] . '";
 						 var gptServersideTranslationsMatchquotes = ' . (int)$settings['serverside_translations_matchquotes'] . ';
 					     var gptRewritePageLinks = ' . (int)$settings['rewrite_page_links'] . ';
+						 var gptRewritePageLinksExclusions = "' . esc_js(trim(preg_replace('/,+/', ',', str_ireplace(["\r", "\n"], ",", (isset($settings['rewrite_page_links_exclusions']) ? $settings['rewrite_page_links_exclusions'] : ''))), ',')) . '";
 						 var gptRewriteFormActions = ' . (int)$settings['rewrite_form_actions'] . ';
 						 var gptTransliterateUrls = ' . (int)$settings ['transliterate_urls'] . ';
 					     var gptTranslateMetadata = ' . (int)$settings['translate_metadata'] . ';
@@ -1576,6 +1661,7 @@ class GPTranslate {
 					     var gptTranslateAltImages = ' . (int)$settings['translate_altimages'] . ';
 					     var chatgptClassesAltimagesExcluded = "' . esc_js(str_ireplace('"', '', $settings['css_selector_classes_translate_altimages_excluded'])) . '";
 						 var gptTranslateSrcImages = ' . (int)$settings['translate_srcimages'] . ';
+						 var gptTranslateIframeLocale = ' . (int)$settings['translate_iframe_locale'] . ';
 					     var gptTranslateTitles = ' . (int)$settings['translate_titles'] . ';
 					     var gptTranslateValues = ' . (int)$settings['translate_values'] . ';
 						 var gptMetadataChosenEngine = ' . (isset($settings['metadata_chosen_engine']) ? (int)$settings['metadata_chosen_engine'] : 0) . ';
@@ -2529,18 +2615,33 @@ add_action('admin_post_gptranslate_export_xml_sitemap', function () {
 	global $wpdb;
 	$table = $wpdb->prefix . 'gptranslate';
 
+	// Get language filter from POST parameter
+	$language_filter = isset($_POST['sitemap_language']) ? sanitize_text_field(wp_unslash($_POST['sitemap_language'])) : '';
+
 	// Solo record con translated_alias non vuoto
-	$records = $wpdb->get_results("
+	$query = "
 		SELECT *
 		FROM $table
 		WHERE translated_alias IS NOT NULL
-		AND translated_alias != ''
-		ORDER BY translate_date DESC
-	", ARRAY_A); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		AND translated_alias != ''";
+
+	// Add language filter if specified and not "all"
+	if (!empty($language_filter) && $language_filter !== 'all') {
+		$query .= " AND languagetranslated = '" . esc_sql($language_filter) . "'";
+	}
+
+	$query .= " ORDER BY translate_date DESC";
+
+	$records = $wpdb->get_results($query, ARRAY_A); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 
 	$localDate = get_date_from_gmt(gmdate('Y-m-d'));
 	$fileDate  = date_i18n('Y-m-d', strtotime($localDate));
-	
+
+	// Add language suffix to filename if specific language is selected
+	if (!empty($language_filter) && $language_filter !== 'all') {
+		$fileDate .= '-' . sanitize_file_name($language_filter);
+	}
+
 	$dom = new DOMDocument('1.0', 'UTF-8');
 	$dom->preserveWhiteSpace = false;
 	$dom->formatOutput = true;
@@ -2692,6 +2793,22 @@ add_action('wp_footer', function () {
 	}
 });
 
+// Get available (enabled) languages for sitemap filtering (excluding original language)
+function gptranslate_get_available_languages() {
+	$opts = get_option('gptranslate_options', array());
+
+	// Get enabled target languages from settings
+	$enabled_languages = isset($opts['languages']) ? array_map('strtolower', (array)$opts['languages']) : array();
+
+	// Exclude the original/source language
+	$original_language = isset($opts['language']) ? strtolower($opts['language']) : '';
+	$enabled_languages = array_filter($enabled_languages, function($lang) use ($original_language) {
+		return $lang !== $original_language;
+	});
+
+	return $enabled_languages ? array_values($enabled_languages) : array();
+}
+
 // POST API REST Translations storage
 add_action('rest_api_init', function () {
 	register_rest_route('gptranslate/v1', '/request', [
@@ -2714,13 +2831,23 @@ function gptranslate_realtime_sitemap() {
 	global $wpdb;
 	$table = $wpdb->prefix . 'gptranslate';
 
-	$records = $wpdb->get_results("
+	// Get language filter from query parameter
+	$language_filter = isset($_GET['language']) ? sanitize_text_field(wp_unslash($_GET['language'])) : '';
+
+	$query = "
 		SELECT translated_alias, translate_date
 		FROM $table
 		WHERE translated_alias IS NOT NULL
-		AND translated_alias != ''
-		ORDER BY translate_date DESC
-	", ARRAY_A); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+		AND translated_alias != ''";
+
+	// Add language filter if specified and not "all"
+	if (!empty($language_filter) && $language_filter !== 'all') {
+		$query .= " AND languagetranslated = '" . esc_sql($language_filter) . "'";
+	}
+
+	$query .= " ORDER BY translate_date DESC";
+
+	$records = $wpdb->get_results($query, ARRAY_A); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 
 	$dom = new DOMDocument('1.0', 'UTF-8');
 	$dom->preserveWhiteSpace = false;
