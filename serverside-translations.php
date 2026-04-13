@@ -232,6 +232,35 @@ add_action ( 'template_redirect', function () {
 				}
 			}
 
+			// PROTECT script/style content before splitting (if option enabled)
+			$protectedScriptsStyles = [];
+			
+			if (!empty($settings['protect_script_style'])) {
+				$protectCounter = 0;
+
+				// Extract <script>...</script> tags
+				$html = preg_replace_callback(
+					'/<script\b[^>]*>.*?<\/script>/is',
+					function ($matches) use (&$protectedScriptsStyles, &$protectCounter) {
+						$placeholder = "___GPTRANSLATE_SCRIPT_" . ($protectCounter++) . "___";
+						$protectedScriptsStyles[$placeholder] = $matches[0];
+						return $placeholder;
+					},
+					$html
+				);
+
+				// Extract <style>...</style> tags
+				$html = preg_replace_callback(
+					'/<style\b[^>]*>.*?<\/style>/is',
+					function ($matches) use (&$protectedScriptsStyles, &$protectCounter) {
+						$placeholder = "___GPTRANSLATE_STYLE_" . ($protectCounter++) . "___";
+						$protectedScriptsStyles[$placeholder] = $matches[0];
+						return $placeholder;
+					},
+					$html
+				);
+			}
+
 			$segments = preg_split ( '/(<[^>]+>)/i', $html, - 1, PREG_SPLIT_DELIM_CAPTURE );
 
 			$skipStack = [ ];
@@ -287,6 +316,13 @@ add_action ( 'template_redirect', function () {
 			}
 
 			$html = implode ( '', $segments );
+
+			// RESTORE protected script/style content (if protection was enabled)
+			if (!empty($settings['protect_script_style'])) {
+				foreach ($protectedScriptsStyles as $placeholder => $originalContent) {
+					$html = str_replace($placeholder, $originalContent, $html);
+				}
+			}
 
 			// Replace alt and title in images
 			if (! empty ( $settings ['translate_altimages'] )) {
@@ -672,6 +708,36 @@ add_action ( 'template_redirect', function () {
 				$doc = new DOMDocument ();
 				libxml_use_internal_errors ( true );
 				// Use an XML encoding hack to inform DOMDocument about UTF-8 while preserving original characters.
+
+				// PROTECT script/style content before DOMDocument loading (if option enabled)
+				$protectedScriptsStyles = [];
+				if (!empty($settings['protect_script_style'])) {
+					$protectCounter = 0;
+					
+					// Extract <script>...</script> tags and replace with marker meta tags
+					$html = preg_replace_callback(
+						'/<script\b[^>]*>.*?<\/script>/is',
+						function ($matches) use (&$protectedScriptsStyles, &$protectCounter) {
+							$placeholder = "___GPTRANSLATE_SCRIPT_" . ($protectCounter++) . "___";
+							$protectedScriptsStyles[$placeholder] = $matches[0];
+							// Use a data attribute to preserve position - DOMDocument won't move these
+							return '<meta data-gptranslate-script="' . htmlspecialchars($placeholder, ENT_QUOTES) . '">';
+						},
+						$html
+					);
+					
+					// Extract <style>...</style> tags and replace with marker meta tags
+					$html = preg_replace_callback(
+						'/<style\b[^>]*>.*?<\/style>/is',
+						function ($matches) use (&$protectedScriptsStyles, &$protectCounter) {
+							$placeholder = "___GPTRANSLATE_STYLE_" . ($protectCounter++) . "___";
+							$protectedScriptsStyles[$placeholder] = $matches[0];
+							// Use a data attribute to preserve position
+							return '<meta data-gptranslate-style="' . htmlspecialchars($placeholder, ENT_QUOTES) . '">';
+						},
+						$html
+					);
+				}
 				$doc->loadHTML ( '<?xml encoding="UTF-8">' . $html, LIBXML_HTML_NOIMPLIED | LIBXML_HTML_NODEFDTD );
 				libxml_clear_errors ();
 				
@@ -1073,6 +1139,29 @@ add_action ( 'template_redirect', function () {
 				// Save the modified HTML.
 				$html = $doc->saveHTML ();
 				
+				// RESTORE protected script/style content (if protection was enabled)
+				if (!empty($settings['protect_script_style'])) {
+					// Restore scripts from meta markers
+					$html = preg_replace_callback(
+						'/<meta\s+data-gptranslate-script="([^"]+)"[^>]*>/i',
+						function ($matches) use ($protectedScriptsStyles) {
+							$placeholder = $matches[1];
+							return isset($protectedScriptsStyles[$placeholder]) ? $protectedScriptsStyles[$placeholder] : $matches[0];
+						},
+						$html
+					);
+					
+					// Restore styles from meta markers
+					$html = preg_replace_callback(
+						'/<meta\s+data-gptranslate-style="([^"]+)"[^>]*>/i',
+						function ($matches) use ($protectedScriptsStyles) {
+							$placeholder = $matches[1];
+							return isset($protectedScriptsStyles[$placeholder]) ? $protectedScriptsStyles[$placeholder] : $matches[0];
+						},
+						$html
+					);
+				}
+				
 				// Decode HTML entities back into UTF-8 characters.
 				$html = html_entity_decode ( $html, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
 	
@@ -1226,6 +1315,29 @@ add_action ( 'template_redirect', function () {
 					$html = gp_flatten_inner_formatting_tags_simplehtmldom($html, $flattenInnerFormattingTagsToRemove);
 				}
 
+				// PROTECT script/style content before SimpleHtmlDom parsing (if option enabled)
+				$protectedScriptsStyles = [];
+				if (!empty($settings['protect_script_style'])) {
+					$protectCounter = 0;
+					$html = preg_replace_callback(
+						'/<script[^>]*>.*?<\/script>/is',
+						function ($matches) use (&$protectedScriptsStyles, &$protectCounter) {
+							$placeholder = "___GPTRANSLATE_SCRIPT_" . ($protectCounter++) . "___";
+							$protectedScriptsStyles[$placeholder] = $matches[0];
+							return $placeholder;
+						},
+						$html
+					);
+					$html = preg_replace_callback(
+						'/<style[^>]*>.*?<\/style>/is',
+						function ($matches) use (&$protectedScriptsStyles, &$protectCounter) {
+							$placeholder = "___GPTRANSLATE_STYLE_" . ($protectCounter++) . "___";
+							$protectedScriptsStyles[$placeholder] = $matches[0];
+							return $placeholder;
+						},
+						$html
+					);
+				}
 				$htmlObj = gptranslate_simplehtmldom_str_get_html($html);
 				
 				$cssSelectorLeafnodesExcluded = str_ireplace(
@@ -1558,7 +1670,13 @@ add_action ( 'template_redirect', function () {
 				
 				$modifiedHtml = $htmlObj->save();
 				$modifiedHtml = html_entity_decode($modifiedHtml, ENT_QUOTES | ENT_HTML5, 'UTF-8');
-				
+
+				// RESTORE protected script/style content (if protection was enabled)
+				if (!empty($settings['protect_script_style'])) {
+					foreach ($protectedScriptsStyles as $placeholder => $originalContent) {
+						$modifiedHtml = str_replace($placeholder, $originalContent, $modifiedHtml);
+					}
+				}
 				$html = $modifiedHtml;
 			} catch (Exception $e) {
 				// Handle exceptions as needed

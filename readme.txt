@@ -3,7 +3,7 @@
 Tags: translate, multilingual, translation, language, localization
 Tested up to: 7.0
 Requires PHP: 7.2
-Stable tag: 2.28
+Stable tag: 2.28.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -248,6 +248,9 @@ Yes. GPTranslate does not use cookies and is fully GDPR-compliant.
 
 
 == Changelog ==
+
+= 2.28.1 =
+- New system to fix conflicts with inline scripts and styles during server side translations
 
 = 2.28 =
 - XML sitemaps subdivision by language
