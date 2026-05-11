@@ -451,6 +451,10 @@ a.nav-tab:focus {
 	box-shadow: none;
 }
 
+.nav-tab-active, .nav-tab-active:focus, .nav-tab-active:focus:active, .nav-tab-active:hover {
+	transition: border 0s;
+}
+
 div.tab-content > p:first-child,
 div.tab-content > p:last-child {
 	text-align: right;

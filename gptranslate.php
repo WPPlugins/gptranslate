@@ -4,7 +4,7 @@
  Plugin URI: https://gptranslate.storejextensions.org/
  Description: GPTranslate for Wordpress is the revolutionary multilanguage solution to automatically translate your Wordpress website thanks to the power of Artificial Intelligence like ChatGPT, Deepseek, Gemini,  Claude, DeepL and more. ⚠️GPTranslate FREE Mode active
  Author: JExtensions Store
- Version: 2.28.1
+ Version: 2.29
  Author URI: https://storejextensions.org
  License: GPLv2 or later
  License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -23,7 +23,7 @@ class GPTranslate {
     	return selected($current, $value, false);
     }
     
-    public static $pluginVersion = '2.28.1';
+    public static $pluginVersion = '2.29';
     
 	/**
 	 * Class constructor and settings inizializer with register_setting
@@ -34,7 +34,7 @@ class GPTranslate {
 		global $wpdb;
 		$this->table_name = $wpdb->prefix . 'gptranslate';
 
-		$this->version = '2.28.1';
+		$this->version = '2.29';
 		
 		$settings = get_option ( 'gptranslate_options', [ ] );
 
@@ -1224,18 +1224,33 @@ class GPTranslate {
     public function loadTranslations($key) {
     	// Text translations
     	static $adminLanguageStrings = null;
-    	
-    	if(!$adminLanguageStrings) {
-    		$adminLanguageFile = dirname(__FILE__) . "/language/en-GB/gptranslate.ini";
+
+    	if($adminLanguageStrings === null) {
+    		// Use GPTRANSLATE_CURRENT_LANG if defined (server-side language), fallback to blog language
+    		$langTag = defined('GPTRANSLATE_CURRENT_LANG') ? GPTRANSLATE_CURRENT_LANG : get_bloginfo('language');
+
+    		// Normalize language tag: "it" -> "it-IT"
+    		if(strlen($langTag) == 2) {
+    			$langTag = $langTag . '-' . strtoupper($langTag);
+    		}
+
+    		// Try to load the specific language file
+    		$adminLanguageFile = dirname(__FILE__) . "/language/" . $langTag . "/gptranslate.ini";
+    		if(!file_exists($adminLanguageFile)) {
+    			// Fallback to English if specific language file doesn't exist
+    			$adminLanguageFile = dirname(__FILE__) . "/language/en-GB/gptranslate.ini";
+    		}
+
+    		$adminLanguageStrings = array();
     		if(file_exists($adminLanguageFile)) {
     			$adminLanguageStrings = parse_ini_file($adminLanguageFile, false, INI_SCANNER_NORMAL);
     		}
     	}
-    	
+
     	if(array_key_exists($key, $adminLanguageStrings)) {
     		return $adminLanguageStrings[$key];
     	}
-    	
+
     	return $key;
     }
     
@@ -1246,18 +1261,33 @@ class GPTranslate {
     public static function loadTranslation($key) {
     	// Text translations
     	static $adminLanguageStrings = null;
-    	
-    	if(!$adminLanguageStrings) {
-    		$adminLanguageFile = dirname(__FILE__) . "/language/en-GB/gptranslate.ini";
+
+    	if($adminLanguageStrings === null) {
+    		// Use GPTRANSLATE_CURRENT_LANG if defined (server-side language), fallback to blog language
+    		$langTag = defined('GPTRANSLATE_CURRENT_LANG') ? GPTRANSLATE_CURRENT_LANG : get_bloginfo('language');
+
+    		// Normalize language tag: "it" -> "it-IT"
+    		if(strlen($langTag) == 2) {
+    			$langTag = $langTag . '-' . strtoupper($langTag);
+    		}
+
+    		// Try to load the specific language file
+    		$adminLanguageFile = dirname(__FILE__) . "/language/" . $langTag . "/gptranslate.ini";
+    		if(!file_exists($adminLanguageFile)) {
+    			// Fallback to English if specific language file doesn't exist
+    			$adminLanguageFile = dirname(__FILE__) . "/language/en-GB/gptranslate.ini";
+    		}
+
+    		$adminLanguageStrings = array();
     		if(file_exists($adminLanguageFile)) {
     			$adminLanguageStrings = parse_ini_file($adminLanguageFile, false, INI_SCANNER_NORMAL);
     		}
     	}
-    	
+
     	if(array_key_exists($key, $adminLanguageStrings)) {
     		return $adminLanguageStrings[$key];
     	}
-    	
+
     	return $key;
     }
     
@@ -1389,8 +1419,8 @@ class GPTranslate {
     		}
 			if ($handle === 'gptranslate-main') {
 				// 1) prendi i valori raw
-				$raw_uri  = isset($_SERVER['REQUEST_URI']) ? sanitize_text_field(wp_unslash($_SERVER['REQUEST_URI'])) : '';
-				$raw_host = isset($_SERVER['HTTP_HOST']) ? sanitize_text_field(wp_unslash($_SERVER['HTTP_HOST'])) : '';
+				$raw_uri  = isset($_SERVER['REQUEST_URI']) ? wp_unslash($_SERVER['REQUEST_URI']) : '';
+				$raw_host = isset($_SERVER['HTTP_HOST']) ? wp_unslash($_SERVER['HTTP_HOST']) : '';
 
 				// 2) unslash WP
 				$unslashed_uri = wp_unslash ( $raw_uri );
@@ -1789,10 +1819,10 @@ class GPTranslate {
 			$formatted = [];
 			foreach ($words_leafnodes_excluded_bylanguage_repeatable as $index => $row) {
 				$formatted["words_leafnodes_excluded_bylanguage_repeatable{$index}"] = [
-						'words_leafnodes_excluded_bylanguage' => $row['word'] ?? '',
+						'words_leafnodes_excluded_bylanguage' => rtrim($row['word'] ?? '', ', '),
 						'words_leafnodes_excluded_bylanguage_language_original' => $row['langOriginal'] ?? '*',
 						'words_leafnodes_excluded_bylanguage_language_target' => $row['langTranslated'] ?? '*',
-						'words_leafnodes_excluded_bylanguage_translation' => $row['optionalTranslation'] ?? ''
+						'words_leafnodes_excluded_bylanguage_translation' => rtrim($row['optionalTranslation'] ?? '', ', ')
 				];
 			}
 			
@@ -1984,7 +2014,7 @@ add_action('admin_enqueue_scripts', function() {
 		// Enqueue JS
 		wp_enqueue_script ( 'gptranslate-js', plugin_dir_url ( __FILE__ ) . 'assets/js/admin.js', [ ], GPTranslate::$pluginVersion, true );
 		wp_enqueue_script ( 'gptranslate-js-select2', plugin_dir_url ( __FILE__ ) . 'assets/js/select2.min.js', [ 'jquery' ], GPTranslate::$pluginVersion, true );
-		
+
 		if(sanitize_key($_GET['page']) != 'gptranslate-settings' && !isset($_GET['action'])) {
 			wp_enqueue_script ( 'crawler-js', plugin_dir_url ( __FILE__ ) . 'assets/js/crawler.js', [ ], GPTranslate::$pluginVersion, true );
 		}
@@ -1992,11 +2022,11 @@ add_action('admin_enqueue_scripts', function() {
 		// Enqueue CSS
 		wp_enqueue_style ( 'gptranslate-css', plugin_dir_url ( __FILE__ ) . 'assets/css/admin.css', [ ], GPTranslate::$pluginVersion );
 		wp_enqueue_style ( 'gptranslate-css-select2', plugin_dir_url ( __FILE__ ) . 'assets/css/select2.min.css', [ ], GPTranslate::$pluginVersion );
-		
+
 		if(sanitize_key($_GET['page']) != 'gptranslate-settings' && !isset($_GET['action'])) {
 			wp_enqueue_style ( 'crawler-css', plugin_dir_url ( __FILE__ ) . 'assets/css/crawler.css', [ ], GPTranslate::$pluginVersion );
 		}
-		
+
 		wp_localize_script('gptranslate-js', 'gptranslate_vars', [
 			'ajaxurl' => admin_url('admin-ajax.php'),
 			'nonce' => wp_create_nonce('gptranslate_migrate_translations'),
@@ -2011,6 +2041,86 @@ add_action('admin_enqueue_scripts', function() {
 			'i18n_test_apikey_empty' => __('Please enter an API Key first', 'gptranslate'),
 			'i18n_apikey_required' => __('API Key is required.', 'gptranslate')
 		]);
+	} else {
+		// Not on a GPTranslate page - check if there's an auto-crawl queue for this user
+		$auto_crawl_queue = get_transient('gpt_auto_crawl_queue_' . get_current_user_id());
+		if ($auto_crawl_queue && !empty($auto_crawl_queue['url'])) {
+			// Get settings needed for crawler globals
+			$settings = get_option('gptranslate_options', []);
+
+			// Verify that auto_crawl_on_publish is still enabled
+			$auto_crawl_enabled = isset($settings['auto_crawl_on_publish']) && ($settings['auto_crawl_on_publish'] == 1 || $settings['auto_crawl_on_publish'] === '1');
+			if (!$auto_crawl_enabled) {
+				// Setting has been disabled, clear the queue and exit
+				delete_transient('gpt_auto_crawl_queue_' . get_current_user_id());
+				return;
+			}
+
+			// Enqueue crawler.js if not already enqueued
+			if (!wp_script_is('crawler-js', 'enqueued')) {
+				// Add inline script with ALL global variables and constants that crawler.js needs
+				wp_add_inline_script('jquery', '
+					const PLG_GPTRANSLATE_CRAWLER_TARGET_LINK = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_CRAWLER_TARGET_LINK')) . '";
+					const PLG_GPTRANSLATE_CRAWLER_CHOOSE_TARGET_LINK = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_CRAWLER_CHOOSE_TARGET_LINK')) . '";
+					const PLG_GPTRANSLATE_CRAWLER_START = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_CRAWLER_START')) . '";
+					const PLG_GPTRANSLATE_CRAWLER_START_DESC = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_CRAWLER_START_DESC')) . '";
+					const PLG_GPTRANSLATE_CRAWLER_STARTED = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_CRAWLER_STARTED')) . '";
+					const PLG_GPTRANSLATE_CRAWLER_CURRENT_STATUS_RUNNING = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_CRAWLER_CURRENT_STATUS_RUNNING')) . '";
+					const PLG_GPTRANSLATE_CRAWLER_FOOTER = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_CRAWLER_FOOTER')) . '";
+					const PLG_GPTRANSLATE_CRAWLER_CURRENT_STATUS_IDLE = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_CRAWLER_CURRENT_STATUS_IDLE')) . '";
+					const PLG_GPTRANSLATE_CRAWLER_NO_URLS_PROCESSED = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_CRAWLER_NO_URLS_PROCESSED')) . '";
+					const PLG_GPTRANSLATE_CRAWLER_STOP = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_CRAWLER_STOP')) . '";
+					const PLG_GPTRANSLATE_CRAWLER_STOP_DESC = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_CRAWLER_STOP_DESC')) . '";
+					const PLG_GPTRANSLATE_CRAWLER_STARTING = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_CRAWLER_STARTING')) . '";
+					const PLG_GPTRANSLATE_CRAWLER_STOPPING = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_CRAWLER_STOPPING')) . '";
+					const PLG_GPTRANSLATE_CRAWLER_STOPPED = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_CRAWLER_STOPPED')) . '";
+					const PLG_GPTRANSLATE_CRAWLER_COMPLETED = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_CRAWLER_COMPLETED')) . '";
+					const PLG_GPTRANSLATE_CRAWLER_LOADING = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_CRAWLER_LOADING')) . '";
+					const PLG_GPTRANSLATE_CRAWLER_TRANSLATING = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_CRAWLER_TRANSLATING')) . '";
+					const PLG_GPTRANSLATE_CRAWLER_PAGE_COMPLETED = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_CRAWLER_PAGE_COMPLETED')) . '";
+					const PLG_GPTRANSLATE_CRAWLER_REFRESHING = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_CRAWLER_REFRESHING')) . '";
+					const PLG_GPTRANSLATE_CRAWLER_CURRENT_STATUS_NOLANG_SELECTOR = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_CRAWLER_CURRENT_STATUS_NOLANG_SELECTOR')) . '";
+					const PLG_GPTRANSLATE_CRAWLER_EXPORT_XMLSITEMAP = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_CRAWLER_EXPORT_XMLSITEMAP')) . '";
+					const PLG_GPTRANSLATE_CRAWLER_SINGLE_URL_OPTION = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_CRAWLER_SINGLE_URL_OPTION')) . '";
+					const PLG_GPTRANSLATE_CRAWLER_SITEMAP_URL_LABEL = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_CRAWLER_SITEMAP_URL_LABEL')) . '";
+					const PLG_GPTRANSLATE_CRAWLER_SITEMAP_LANGUAGE_LABEL = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_CRAWLER_SITEMAP_LANGUAGE_LABEL')) . '";
+					const PLG_GPTRANSLATE_CRAWLER_SITEMAP_ALL_LANGUAGES = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_CRAWLER_SITEMAP_ALL_LANGUAGES')) . '";
+					const PLG_GPTRANSLATE_CRAWLER_SITEMAP_COPIED = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_CRAWLER_SITEMAP_COPIED')) . '";
+					const PLG_GPTRANSLATE_CRAWLER_URL_SKIPPED = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_CRAWLER_URL_SKIPPED')) . '";
+					const PLG_GPTRANSLATE_CRAWLER_BATCH_URLS_OPTION = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_CRAWLER_BATCH_URLS_OPTION')) . '";
+					const PLG_GPTRANSLATE_CRAWLER_BATCH_URLS_PLACEHOLDER = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_CRAWLER_BATCH_URLS_PLACEHOLDER')) . '";
+					var gptranslateBaseCrawlerHome = "' . esc_js(trailingslashit(get_site_url())) . '";
+					var gptranslateSitemapUrl = "' . esc_js(rest_url('gptranslate/v1/sitemap.xml')) . '";
+					var gptranslateDefaultLanguage = "' . esc_js($settings['language'] ?? 'en') . '";
+					var gptranslateCrawlerTimeout = "' . (isset($settings['crawler_timeout']) ? (int)$settings['crawler_timeout'] : '30') . '";
+					var gptranslateCrawlerExclusions = "' . esc_js(trim(preg_replace('/,+/', ',', str_ireplace(["\r", "\n"], ",", ($settings['crawler_exclusions'] ?? ''))), ',')) . '";
+					var gptranslateCrawlerSkipTranslated = ' . (int)($settings['crawler_skip_translated'] ?? 0) . ';
+					var gptSubfolderInstallation = ' . (int)($settings['subfolder_installation'] ?? 0) . ';
+					var gptranslateRewriteLanguageUrl = ' . (int)($settings['rewrite_language_url'] ?? 0) . ';
+					var gptranslateOmitPrefixOriginalLanguage = ' . (isset($settings['omit_prefix_original_language']) ? (int)$settings['omit_prefix_original_language'] : 0) . ';
+					var gptVersionNumeric = 1;
+					var gptranslateSitemapAvailableLanguages = ' . wp_json_encode(gptranslate_get_available_languages()) . ';
+				', 'before');
+
+				wp_enqueue_script('crawler-js', plugin_dir_url(__FILE__) . 'assets/js/crawler.js', ['jquery'], GPTranslate::$pluginVersion, true);
+
+				// Localize gptranslate_vars for crawler.js
+				wp_localize_script('crawler-js', 'gptranslate_vars', [
+					'ajaxurl' => admin_url('admin-ajax.php'),
+					'gptranslateNonce' => wp_create_nonce('gptranslate_crawler_nonce'),
+					'gptApiKey' => hash('sha256', get_site_url()),
+				]);
+			}
+
+			// Enqueue auto-crawler.js
+			wp_enqueue_script('auto-crawler-js', plugin_dir_url(__FILE__) . 'assets/js/auto-crawler.js', ['crawler-js'], GPTranslate::$pluginVersion, true);
+
+			// Pass the post URL and nonce to auto-crawler.js
+			wp_localize_script('auto-crawler-js', 'gptAutoCrawlerData', [
+				'url' => $auto_crawl_queue['url'],
+				'nonce' => wp_create_nonce('gpt_auto_crawl_nonce')
+			]);
+		}
 	}
 });
 
@@ -2808,6 +2918,100 @@ function gptranslate_get_available_languages() {
 
 	return $enabled_languages ? array_values($enabled_languages) : array();
 }
+
+// ============================================================================
+// AUTO-CRAWL ON POST PUBLISH
+// Automatically crawl new/updated posts when they are published
+// ============================================================================
+
+/**
+ * Hook triggered when a post is published/saved.
+ * Saves the post URL to a transient queue if auto-crawl is enabled.
+ */
+add_action('wp_after_insert_post', function($post_id, $post, $update, $post_before) {
+	// Check if auto-crawl is enabled in settings
+	$settings = get_option('gptranslate_options', []);
+	// Handle both string '1' and integer 1 for the setting value
+	$auto_crawl_enabled = isset($settings['auto_crawl_on_publish']) && ($settings['auto_crawl_on_publish'] == 1 || $settings['auto_crawl_on_publish'] === '1');
+
+	if (!$auto_crawl_enabled) {
+		return;
+	}
+
+	// Only trigger auto-crawl when post transitions TO published status (first publish only)
+	$was_published = $post_before && $post_before->post_status === 'publish';
+	$is_now_published = $post->post_status === 'publish';
+
+	// Must be newly published (not already published before)
+	if (!($is_now_published && !$was_published)) {
+		return;
+	}
+
+	// Skip post types that shouldn't be translated (attachments, revisions, etc.)
+	$exclude_types = ['attachment', 'revision', 'nav_menu_item'];
+	if (in_array($post->post_type, $exclude_types, true)) {
+		return;
+	}
+
+	// Skip if this is an auto-draft
+	if ($post->post_type === 'post' || $post->post_type === 'page') {
+		// Get the post URL
+		$post_url = get_permalink($post_id);
+		if (empty($post_url)) {
+			return;
+		}
+
+		// Add language prefix to URL if needed (prevents 301 redirect that strips UTF-8 chars)
+		$settings = get_option('gptranslate_options', []);
+		if (!empty($settings['rewrite_language_url']) && empty($settings['omit_prefix_original_language'])) {
+			$default_lang = $settings['language'] ?? 'en';
+
+			if (!empty($settings['subfolder_installation'])) {
+				// Subfolder installation: add language prefix after subfolder
+				// e.g., http://site.com/subfolder/page → http://site.com/subfolder/en/page
+				$site_url = trailingslashit(get_site_url());
+				$relative_path = str_replace($site_url, '', $post_url);
+				$post_url = $site_url . $default_lang . '/' . ltrim($relative_path, '/');
+			} else {
+				// Root installation: add language prefix after domain
+				// e.g., http://site.com/page → http://site.com/en/page
+				$post_url = preg_replace(
+					'#^(https?://[^/]+)/#',
+					'$1/' . $default_lang . '/',
+					$post_url
+				);
+			}
+		}
+
+		// Save the URL to transient queue (per-user, 5 minute TTL)
+		$queue_key = 'gpt_auto_crawl_queue_' . get_current_user_id();
+		set_transient($queue_key, [
+			'url' => $post_url,
+			'post_id' => $post_id,
+			'timestamp' => time()
+		], 5 * MINUTE_IN_SECONDS);
+	}
+}, 10, 4);
+
+/**
+ * AJAX handler to clear the auto-crawl queue.
+ * Called by auto-crawler.js after the post is published and user navigates to admin.
+ * This prevents re-triggering the crawl on page reload.
+ */
+add_action('wp_ajax_gpt_clear_auto_crawl_queue', function() {
+	// Verify nonce for security
+	if (!isset($_POST['nonce']) || !wp_verify_nonce(sanitize_text_field(wp_unslash($_POST['nonce'])), 'gpt_auto_crawl_nonce')) {
+		wp_send_json_error(['message' => 'Invalid nonce']);
+		wp_die();
+	}
+
+	// Delete the transient queue for current user
+	$queue_key = 'gpt_auto_crawl_queue_' . get_current_user_id();
+	delete_transient($queue_key);
+
+	wp_send_json_success();
+	wp_die();
+});
 
 // POST API REST Translations storage
 add_action('rest_api_init', function () {

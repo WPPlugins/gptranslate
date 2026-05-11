@@ -222,7 +222,7 @@ if (! is_admin ()) {
 	add_action ( 'init', function () use ($gpt_supported_languages, $polylangActive, $settings) {
 		if (is_admin()) return;
 		
-		$uri  = isset($_SERVER['REQUEST_URI']) ? sanitize_text_field(wp_unslash($_SERVER['REQUEST_URI'])) : '';
+		$uri  = isset($_SERVER['REQUEST_URI']) ? wp_unslash($_SERVER['REQUEST_URI']) : '';
 		$pattern = '#^/(' . implode ( '|', array_map ( 'preg_quote', $gpt_supported_languages ) ) . ')(/.*)?$#i';
 
 		// Optional: remove subfolder if set
