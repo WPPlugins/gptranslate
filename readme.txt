@@ -3,7 +3,7 @@
 Tags: translate, multilingual, translation, language, localization
 Tested up to: 7.0
 Requires PHP: 7.2
-Stable tag: 2.29
+Stable tag: 2.30
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -18,7 +18,7 @@ No configuration required: install, choose your languages and your site becomes 
 
 == Innovative multilingual and language localization ==
 
-GPTranslate is an innovative multilingual and language localization solution that redefines website translation, truly making the entire translation process incredibly smooth and fully automated.
+GPTranslate is an innovative multilingual and language localization solution that redefines website translation, truly making the entire translation process incredibly smooth.
 
 It goes beyond basic language translation, offering full localization by automatically adapting your site to different languages and regions.
 
@@ -93,6 +93,9 @@ Save translations to optimize costs and refine text as needed
 
 📌 Manage Translations
 Easily add, delete, and edit each translated piece of text, and also to set different images for each language version
+
+📌 Incremental Translations System™
+Automatically detects page content changes and translates only new or modified text instead of the entire page. Reduces API costs by up to 95% for frequently updated sites, with real-time synchronization of modified content
 
 📌 Text Analysis
 Extract and translate every piece of text on a page
@@ -179,6 +182,9 @@ Store translations locally to avoid repeated API usage and reduce costs.
 Edit, refine or override any translated text.  
 Set different images for each language version.
 
+### ⚡ Incremental Translations System™
+Automatically detects when page content is updated and translates only what changed — identifying new and modified text segments, sending only those to the AI engine, and merging results with existing translations. Reduces API costs by up to 95% for frequently updated pages.
+
 ### 🔍 Multilingual SEO Optimization  
 Includes:
 * translated URL slugs  
@@ -264,6 +270,17 @@ Yes. GPTranslate gives full localization of your WordPress website.
 
 
 == Changelog ==
+
+= 2.30 =
+- New incremental/differential translation system: detects page content changes and translates only new or modified text instead of entire pages
+- Significantly reduces API costs for frequently updated content
+- Added configuration options for incremental translation behavior and exclusion patterns
+- Added ChatGPT 5.5
+- New option to not revert real-time retrigger translation to original language for better dynamic content handling
+- Fixed retrigger DOM Mutation delay issue for dynamic content
+- Fixed word-boundary matching for excluded words to prevent partial word removal
+- Fixed emoji and special character handling in case-insensitive text matching with proper UTF-8 support
+- Fixed incremental translation detection to properly handle dictionary replacements before database lookups
 
 = 2.29 =
 - New auto-crawl system for newly added posts and pages, to automatically translate new content without manual crawling

@@ -36,6 +36,60 @@ add_action ( 'template_redirect', function () {
 		return $text;
 	}
 
+	// Normalizza il testo per l'incremental translation detection con dictionary replacement
+	// Applica le stesse trasformazioni del client-side JS per far corrispondere i testi nel DB
+	function normalizeTextForIncremental($text, $settings, $originalLang, $translatedLang) {
+		// Normalizzazione base
+		$text = normalizeText($text);
+
+		// Carica il dictionary come array (è una stringa JSON)
+		$dictionary = isset($settings['words_leafnodes_excluded_bylanguage_repeatable'])
+			? $settings['words_leafnodes_excluded_bylanguage_repeatable']
+			: [];
+
+		// Decodifica la stringa JSON se necessario
+		if (is_string($dictionary)) {
+			$dictionary = json_decode($dictionary, true);
+		}
+
+		if (!is_array($dictionary)) {
+			return $text;
+		}
+
+		// Iterare su tutte le entries del dictionary
+		foreach ($dictionary as $entry) {
+			// Filtrare per lingua (fallback a "*" per all languages)
+			$langOriginal = isset($entry['langOriginal']) ? $entry['langOriginal'] : '*';
+			$langTranslated = isset($entry['langTranslated']) ? $entry['langTranslated'] : '*';
+
+			// Verifica che le lingue corrispondano (considerando "*" come wildcard)
+			if (($langOriginal !== '*' && $langOriginal !== $originalLang) || ($langTranslated !== '*' && $langTranslated !== $translatedLang)) {
+				continue;
+			}
+
+			// Parse words (CSV format: "word1,word2,word3")
+			$words = isset($entry['word']) ? array_map('trim', explode(',', $entry['word'])) : [];
+
+			// Parse translations (CSV format: "trans1,trans2,trans3")
+			$translations = isset($entry['optionalTranslation']) ? array_map('trim', explode(',', $entry['optionalTranslation'])) : [];
+
+			// Applica sostituzioni per indice (word[0] → translation[0], ecc.)
+			foreach ($words as $i => $word) {
+				if (empty($word)) continue;
+
+				$replacement = isset($translations[$i]) ? $translations[$i] : '';
+				if (empty($replacement)) continue;
+
+				// Word-boundary matching: sostituisce solo le parole intere, non substring
+				// Esempio: 'di' non sostituisce 'di' dentro 'modify' o 'indifferenziato'
+				$pattern = '/\b' . preg_quote($word, '/') . '\b/ui';
+				$text = preg_replace($pattern, $replacement, $text);
+			}
+		}
+
+		return $text;
+	}
+
 	ob_start ( function ($html) use ($uri, $settings) {
 		global $wpdb;
 
@@ -172,6 +226,64 @@ add_action ( 'template_redirect', function () {
 			}
 		}
 
+		// Check if incremental mode is enabled and preserve new texts option is active
+		$incrementalEnabledPreserveNewTexts = !empty($settings['incremental_enabled']) && !empty($settings['incremental_preserve_new_texts']);
+
+		// Load excluded words list for incremental preserve mode
+		// When incremental_preserve_new_texts is ON, we use excluded words to do a "partial greedy match":
+		// - strip excluded words from the segment, then compare remainder with DB keys
+		// - this lets "Test new post" (Test=excluded) match DB key "new post" → "nuovo post"
+		// - without accidentally applying partial translations like "now"→"ora" to new untranslated text
+		$excludedWordsList = [];
+		$excludedWordsReplacementMap = [];
+		if ($incrementalEnabledPreserveNewTexts) {
+			// 1. Simple excluded words (words_leafnodes_excluded)
+			$rawExcluded = $settings['words_leafnodes_excluded'] ?? '';
+			$rawExcluded = str_ireplace(["\r", "\n"], ",", $rawExcluded);
+			$rawExcluded = preg_replace('/,+/', ',', $rawExcluded);
+			$excludedWordsList = array_filter(array_map('trim', explode(',', $rawExcluded)));
+			foreach ($excludedWordsList as $word) {
+				$key = mb_strtolower(trim($word), 'UTF-8');
+				if ($key !== '' && !isset($excludedWordsReplacementMap[$key])) {
+					$excludedWordsReplacementMap[$key] = '';
+				}
+			}
+			
+			// 2. Dictionary (words_leafnodes_excluded_bylanguage_repeatable)
+			// Each entry has: word (CSV), langOriginal, langTranslated, optionalTranslation
+			// Only include entries that match the current language pair (* = any language)
+			$dictionaryRaw = $settings['words_leafnodes_excluded_bylanguage_repeatable'] ?? '[]';
+			if (is_string($dictionaryRaw)) {
+				$dictionary = json_decode($dictionaryRaw, true) ?? [];
+			} else {
+				$dictionary = (array) $dictionaryRaw;
+			}
+			foreach ($dictionary as $entry) {
+				$entryLangOrig   = $entry['langOriginal']   ?? '*';
+				$entryLangTarget = $entry['langTranslated'] ?? '*';
+				$matchesOrig     = ($entryLangOrig   === '*' || $entryLangOrig   === $originalLang);
+				$matchesTarget   = ($entryLangTarget  === '*' || $entryLangTarget  === $translatedLang);
+				if ($matchesOrig && $matchesTarget) {
+					$words = array_filter(array_map('trim', explode(',', $entry['word'] ?? '')));
+					$translations = array_map('trim', explode(',', $entry['optionalTranslation'] ?? ''));
+					foreach ($words as $i => $word) {
+						if (!empty($word)) {
+							$excludedWordsList[] = $word;
+							$key = mb_strtolower(trim($word), 'UTF-8');
+							$replacement = isset($translations[$i]) ? $translations[$i] : '';
+							if ($key !== '' && !isset($excludedWordsReplacementMap[$key])) {
+								$excludedWordsReplacementMap[$key] = $replacement;
+							} elseif ($key !== '' && $excludedWordsReplacementMap[$key] === '' && $replacement !== '') {
+								$excludedWordsReplacementMap[$key] = $replacement;
+							}
+						}
+					}
+				}
+			}
+			
+			$excludedWordsList = array_unique($excludedWordsList);
+		}
+
 		// Process replacement method
 		if ($settings ['serverside_translations_method'] == 'regex') {
 			$translations = json_decode ( $row ['translations'], true ) ?? [ ];
@@ -292,20 +404,124 @@ add_action ( 'template_redirect', function () {
 						}
 						// Normalize once without trimming to preserve spaces between nodes
 						$segment = normalizeTextNoTrim($segment);
-						foreach ( $translations as $originalText => $translatedText ) {
-							$originalText = normalizeText($originalText);
-							
-							$prevSegment = $segment;
-							if ($wrapExcludedWords) {
-								// Use word boundaries to avoid sub-replacing inside already translated words
-								$pattern = '/(?<!\w)' . preg_quote(trim($originalText), '/') . '(?!\w)/' . ($caseInsensitive ? 'ui' : 'u');
-								$segment = preg_replace($pattern, $translatedText, $segment);
-							} else {
-								// Use word boundaries to avoid sub-replacing inside already translated words
-								$pattern = '/(?<!\w)' . preg_quote(trim($originalText), '/') . '(?!\w)/' . ($caseInsensitive ? 'ui' : 'u');
-								$segment = preg_replace($pattern, $translatedText, $segment);
-								if ($segment !== $prevSegment) {
+
+						// INCREMENTAL FIX: Use exact match only if incremental preserve new texts is enabled
+						if ($incrementalEnabledPreserveNewTexts) {
+							// Extract leading/trailing whitespace from original segment
+							preg_match('/^(\s*)(.*?)(\s*)$/s', $segment, $wsMatches);
+							$leadingWhitespace = $wsMatches[1] ?? '';
+							$trailingWhitespace = $wsMatches[3] ?? '';
+
+							// Apply dictionary replacement for incremental matching (matches client-side behavior)
+							$normalizedSegment = $caseInsensitive ? mb_strtolower(normalizeTextForIncremental($segment, $settings, $originalLang, $translatedLang), 'UTF-8') : normalizeTextForIncremental($segment, $settings, $originalLang, $translatedLang);
+							$found = false;
+
+							// Step 1: Exact match
+							foreach ($translations as $originalText => $translatedText) {
+								$normalizedOrig = $caseInsensitive ? mb_strtolower(normalizeTextForIncremental($originalText, $settings, $originalLang, $translatedLang), 'UTF-8') : normalizeTextForIncremental($originalText, $settings, $originalLang, $translatedLang);
+								if (trim($normalizedSegment) === trim($normalizedOrig)) {
+									$segment = $leadingWhitespace . $translatedText . $trailingWhitespace;
+									$found = true;
 									break;
+								}
+							}
+
+							// Step 2: Excluded-words-aware fragment matching
+							// Mirrors client-side wrap_excluded_words behavior: client creates SEPARATE text nodes
+							// around excluded words, so DB stores fragments separately, NOT the full text.
+							// Example: "Now i add a new text and modify the page" with 'text' excluded
+							//   Client creates 3 nodes: "Now i add a new ", "text" (preserved), " and modify the page"
+							//   DB stores: "Now i add a new " → "Ora aggiungo un nuovo ", " and modify the page" → " e modificare la pagina"
+							// We split the segment by excluded words, translate each fragment, preserve excluded words.
+							if (!$found && !empty($excludedWordsList)) {
+								$excludedPattern = '';
+								foreach ($excludedWordsList as $excludedWord) {
+									$excludedWord = trim($excludedWord);
+									if (!empty($excludedWord)) {
+										$excludedPattern .= ($excludedPattern ? '|' : '') . preg_quote($excludedWord, '/');
+									}
+								}
+
+								if (!empty($excludedPattern)) {
+									// Split keeping excluded words as delimiters (PREG_SPLIT_DELIM_CAPTURE)
+									$parts = preg_split(
+										'/((?<!\w)(?:' . $excludedPattern . ')(?!\w))/' . ($caseInsensitive ? 'ui' : 'u'),
+										$segment,
+										-1,
+										PREG_SPLIT_DELIM_CAPTURE
+									);
+
+									if (is_array($parts) && count($parts) > 1) {
+										$rebuiltSegment = '';
+										$anyTranslated = false;
+
+										foreach ($parts as $part) {
+											if ($part === '') {
+												continue;
+											}
+											// Check if this part is an excluded word - preserve as-is
+											$isExcluded = false;
+											$matchedExcludedWord = '';
+											foreach ($excludedWordsList as $excludedWord) {
+												if (strcasecmp(trim($part), trim($excludedWord)) === 0) {
+													$isExcluded = true;
+													$matchedExcludedWord = mb_strtolower(trim($excludedWord), 'UTF-8');
+													break;
+												}
+											}
+											
+											if ($isExcluded) {
+												$replacement = $excludedWordsReplacementMap[$matchedExcludedWord] ?? '';
+												if ($replacement !== '') {
+													$rebuiltSegment .= $replacement;
+													$anyTranslated = true;
+												} else {
+													$rebuiltSegment .= $part;
+												}
+											} else {
+												// Try to find an exact match for this fragment in DB
+												$normalizedPart = $caseInsensitive ? mb_strtolower(normalizeTextForIncremental($part, $settings, $originalLang, $translatedLang), 'UTF-8') : normalizeTextForIncremental($part, $settings, $originalLang, $translatedLang);
+												$fragTranslated = false;
+												foreach ($translations as $originalText => $translatedText) {
+													$normalizedOrig = $caseInsensitive ? mb_strtolower(normalizeTextForIncremental($originalText, $settings, $originalLang, $translatedLang), 'UTF-8') : normalizeTextForIncremental($originalText, $settings, $originalLang, $translatedLang);
+													if (trim($normalizedPart) !== '' && trim($normalizedPart) === trim($normalizedOrig)) {
+														$rebuiltSegment .= $translatedText;
+														$fragTranslated = true;
+														$anyTranslated = true;
+														break;
+													}
+												}
+												if (!$fragTranslated) {
+													// Fragment not found in DB - keep original
+													$rebuiltSegment .= $part;
+												}
+											}
+										}
+
+										if ($anyTranslated) {
+											$segment = $rebuiltSegment;
+											$found = true;
+										}
+									}
+								}
+							}
+						} else {
+							// Normal pattern matching (standard behavior)
+							foreach ( $translations as $originalText => $translatedText ) {
+								$originalText = normalizeText($originalText);
+
+								$prevSegment = $segment;
+								if ($wrapExcludedWords) {
+									// Use word boundaries to avoid sub-replacing inside already translated words
+									$pattern = '/(?<!\w)' . preg_quote(trim($originalText), '/') . '(?!\w)/' . ($caseInsensitive ? 'ui' : 'u');
+									$segment = preg_replace($pattern, $translatedText, $segment);
+								} else {
+									// Use word boundaries to avoid sub-replacing inside already translated words
+									$pattern = '/(?<!\w)' . preg_quote(trim($originalText), '/') . '(?!\w)/' . ($caseInsensitive ? 'ui' : 'u');
+									$segment = preg_replace($pattern, $translatedText, $segment);
+									if ($segment !== $prevSegment) {
+										break;
+									}
 								}
 							}
 						}
@@ -639,7 +855,7 @@ add_action ( 'template_redirect', function () {
 				uksort ( $translationsArray, function ( $a, $b ) {
 					return strlen ( $b ) - strlen ( $a );
 				} );
-					
+
 				// Sort the alt translation keys in descending order by length.
 				uksort ( $altTranslationsArray, function ( $a, $b ) {
 					return strlen ( $b ) - strlen ( $a );
@@ -816,20 +1032,124 @@ add_action ( 'template_redirect', function () {
 					}
 					// Normalize once without trimming to preserve spaces between nodes
 					$textContent = normalizeTextNoTrim($textContent);
-					foreach ( $translationsArray as $originalText => $translatedText ) {
-						$originalText = normalizeText($originalText);
 
-						$prevTextContent = $textContent; // Save the current state
-						if ($wrapExcludedWords) {
-							// Use word boundaries to avoid sub-replacing inside already translated words
-							$pattern = '/(?<!\w)' . preg_quote(trim($originalText), '/') . '(?!\w)/' . ($caseInsensitive ? 'ui' : 'u');
-							$textContent = preg_replace($pattern, $translatedText, $textContent);
-						} else {
-							// Use word boundaries to avoid sub-replacing inside already translated words
-							$pattern = '/(?<!\w)' . preg_quote(trim($originalText), '/') . '(?!\w)/' . ($caseInsensitive ? 'ui' : 'u');
-							$textContent = preg_replace($pattern, $translatedText, $textContent);
-							if ($textContent !== $prevTextContent) {
+					// INCREMENTAL FIX: Use exact match only if incremental preserve new texts is enabled
+					if ($incrementalEnabledPreserveNewTexts) {
+						// Extract leading/trailing whitespace from original text
+						preg_match('/^(\s*)(.*?)(\s*)$/s', $textContent, $wsMatches);
+						$leadingWhitespace = $wsMatches[1] ?? '';
+						$trailingWhitespace = $wsMatches[3] ?? '';
+
+						// Apply dictionary replacement for incremental matching (matches client-side behavior)
+						$normalizedNodeText = $caseInsensitive ? mb_strtolower(normalizeTextForIncremental($textContent, $settings, $originalLang, $translatedLang), 'UTF-8') : normalizeTextForIncremental($textContent, $settings, $originalLang, $translatedLang);
+						$found = false;
+
+						// Step 1: Exact match
+						foreach ($translationsArray as $originalText => $translatedText) {
+							$normalizedOrig = $caseInsensitive ? mb_strtolower(normalizeTextForIncremental($originalText, $settings, $originalLang, $translatedLang), 'UTF-8') : normalizeTextForIncremental($originalText, $settings, $originalLang, $translatedLang);
+							if (trim($normalizedNodeText) === trim($normalizedOrig)) {
+								$textContent = $leadingWhitespace . $translatedText . $trailingWhitespace;
+								$found = true;
 								break;
+							}
+						}
+
+						// Step 2: Excluded-words-aware fragment matching
+						// Mirrors client-side wrap_excluded_words behavior: client creates SEPARATE text nodes
+						// around excluded words, so DB stores fragments separately, NOT the full text.
+						// Example: "Now i add a new text and modify the page" with 'text' excluded
+						//   Client creates 3 nodes: "Now i add a new ", "text" (preserved), " and modify the page"
+						//   DB stores: "Now i add a new " → "Ora aggiungo un nuovo ", " and modify the page" → " e modificare la pagina"
+						// We split the text by excluded words, translate each fragment, preserve excluded words.
+						if (!$found && !empty($excludedWordsList)) {
+							$excludedPattern = '';
+							foreach ($excludedWordsList as $excludedWord) {
+								$excludedWord = trim($excludedWord);
+								if (!empty($excludedWord)) {
+									$excludedPattern .= ($excludedPattern ? '|' : '') . preg_quote($excludedWord, '/');
+								}
+							}
+
+							if (!empty($excludedPattern)) {
+								// Split keeping excluded words as delimiters (PREG_SPLIT_DELIM_CAPTURE)
+								$parts = preg_split(
+									'/((?<!\w)(?:' . $excludedPattern . ')(?!\w))/' . ($caseInsensitive ? 'ui' : 'u'),
+									$textContent,
+									-1,
+									PREG_SPLIT_DELIM_CAPTURE
+								);
+
+								if (is_array($parts) && count($parts) > 1) {
+									$rebuiltText = '';
+									$anyTranslated = false;
+
+									foreach ($parts as $part) {
+										if ($part === '') {
+											continue;
+										}
+										// Check if this part is an excluded word - preserve as-is
+										$isExcluded = false;
+										$matchedExcludedWord = '';
+										foreach ($excludedWordsList as $excludedWord) {
+											if (strcasecmp(trim($part), trim($excludedWord)) === 0) {
+												$isExcluded = true;
+												$matchedExcludedWord = mb_strtolower(trim($excludedWord), 'UTF-8');
+												break;
+											}
+										}
+										
+										if ($isExcluded) {
+											$replacement = $excludedWordsReplacementMap[$matchedExcludedWord] ?? '';
+											if ($replacement !== '') {
+												$rebuiltText .= $replacement;
+												$anyTranslated = true;
+											} else {
+												$rebuiltText .= $part;
+											}
+										} else {
+											// Try to find an exact match for this fragment in DB
+											$normalizedPart = $caseInsensitive ? mb_strtolower(normalizeTextForIncremental($part, $settings, $originalLang, $translatedLang), 'UTF-8') : normalizeTextForIncremental($part, $settings, $originalLang, $translatedLang);
+											$fragTranslated = false;
+											foreach ($translationsArray as $originalText => $translatedText) {
+												$normalizedOrig = $caseInsensitive ? mb_strtolower(normalizeTextForIncremental($originalText, $settings, $originalLang, $translatedLang), 'UTF-8') : normalizeTextForIncremental($originalText, $settings, $originalLang, $translatedLang);
+												if (trim($normalizedPart) !== '' && trim($normalizedPart) === trim($normalizedOrig)) {
+													$rebuiltText .= $translatedText;
+													$fragTranslated = true;
+													$anyTranslated = true;
+													break;
+												}
+											}
+											if (!$fragTranslated) {
+												// Fragment not found in DB - keep original
+												$rebuiltText .= $part;
+											}
+										}
+									}
+
+									if ($anyTranslated) {
+										$textContent = $rebuiltText;
+										$found = true;
+									}
+								}
+							}
+						}
+					} else {
+						// Normal pattern matching (standard behavior)
+						foreach ( $translationsArray as $originalText => $translatedText ) {
+							$originalText = normalizeText($originalText);
+
+							$prevTextContent = $textContent; // Save the current state
+							if ($wrapExcludedWords) {
+								// Use word boundaries to avoid sub-replacing inside already translated words
+								$pattern = '/(?<!\w)' . preg_quote(trim($originalText), '/') . '(?!\w)/' . ($caseInsensitive ? 'ui' : 'u');
+								$textContent = preg_replace($pattern, $translatedText, $textContent);
+							} else {
+								// Use word boundaries to avoid sub-replacing inside already translated words
+								$pattern = '/(?<!\w)' . preg_quote(trim($originalText), '/') . '(?!\w)/' . ($caseInsensitive ? 'ui' : 'u');
+								$textContent = preg_replace($pattern, $translatedText, $textContent);
+								if ($textContent !== $prevTextContent) {
+									break;
+								}
 							}
 						}
 					}
@@ -1198,46 +1518,149 @@ add_action ( 'template_redirect', function () {
 			}
 			
 			// Recursive function to process all text nodes.
-			function processTextNodes($node, $excludedNodes, $translationsArray, $caseInsensitive, $matchQuotes) {
+			function processTextNodes($node, $excludedNodes, $translationsArray, $caseInsensitive, $matchQuotes, $incrementalEnabledPreserveNewTexts, $excludedWordsList, $excludedWordsReplacementMap, $settings, $originalLang, $translatedLang) {
 				if ($node->tag === 'text') {
 					if (! nodeIsInsideExcluded($node, $excludedNodes) && ! nodeIsInsideTags($node, ['script', 'style', 'noscript']) && trim($node->innertext) && $node->innertext != "\t") {
 						$text = $node->innertext;
 						if ($matchQuotes) {
 							$text = str_ireplace('"', "'", $text);
 						}
-						
+
 						// Normalize once to avoid stripping spaces added by replacements
 						$text = normalizeTextNoTrim($text);
-						
-						// Apply translations without overriding longer translations
-						$processedParts = [];
-						foreach ($translationsArray as $originalText => $translatedText) {
-							$originalText = normalizeText($originalText);
-							
-							if ($caseInsensitive) {
-								$text = preg_replace_callback(
-										'/(?<!\w)' . preg_quote(trim($originalText), '/') . '(?!\w)/ui',
-										function ($matches) use ($translatedText, &$processedParts) {
-											if (in_array($matches[0], $processedParts, true)) {
-												return $matches[0];
+
+						// INCREMENTAL FIX: Use exact match only if incremental preserve new texts is enabled
+						if ($incrementalEnabledPreserveNewTexts) {
+							// Extract leading/trailing whitespace from original text
+							preg_match('/^(\s*)(.*?)(\s*)$/s', $text, $wsMatches);
+							$leadingWhitespace = $wsMatches[1] ?? '';
+							$trailingWhitespace = $wsMatches[3] ?? '';
+
+							// Apply dictionary replacement for incremental matching (matches client-side behavior)
+							$normalizedNodeText = $caseInsensitive ? mb_strtolower(normalizeTextForIncremental($text, $settings, $originalLang, $translatedLang), 'UTF-8') : normalizeTextForIncremental($text, $settings, $originalLang, $translatedLang);
+							$found = false;
+
+							// Step 1: Exact match
+							foreach ($translationsArray as $originalText => $translatedText) {
+								$normalizedOrig = $caseInsensitive ? mb_strtolower(normalizeTextForIncremental($originalText, $settings, $originalLang, $translatedLang), 'UTF-8') : normalizeTextForIncremental($originalText, $settings, $originalLang, $translatedLang);
+								if (trim($normalizedNodeText) === trim($normalizedOrig)) {
+									$text = $leadingWhitespace . $translatedText . $trailingWhitespace;
+									$found = true;
+									break;
+								}
+							}
+
+							// Step 2: Excluded-words-aware fragment matching
+							// Mirrors client-side wrap_excluded_words behavior: client creates SEPARATE text nodes
+							// around excluded words, so DB stores fragments separately, NOT the full text.
+							// Example: "Now i add a new text and modify the page" with 'text' excluded
+							//   Client creates 3 nodes: "Now i add a new ", "text" (preserved), " and modify the page"
+							//   DB stores: "Now i add a new " → "Ora aggiungo un nuovo ", " and modify the page" → " e modificare la pagina"
+							// We split the text by excluded words, translate each fragment, preserve excluded words.
+							if (!$found && !empty($excludedWordsList)) {
+								$excludedPattern = '';
+								foreach ($excludedWordsList as $excludedWord) {
+									$excludedWord = trim($excludedWord);
+									if (!empty($excludedWord)) {
+										$excludedPattern .= ($excludedPattern ? '|' : '') . preg_quote($excludedWord, '/');
+									}
+								}
+
+								if (!empty($excludedPattern)) {
+									// Split keeping excluded words as delimiters (PREG_SPLIT_DELIM_CAPTURE)
+									$parts = preg_split(
+										'/((?<!\w)(?:' . $excludedPattern . ')(?!\w))/' . ($caseInsensitive ? 'ui' : 'u'),
+										$text,
+										-1,
+										PREG_SPLIT_DELIM_CAPTURE
+									);
+
+									if (is_array($parts) && count($parts) > 1) {
+										$rebuiltText = '';
+										$anyTranslated = false;
+
+										foreach ($parts as $part) {
+											if ($part === '') {
+												continue;
 											}
-											$processedParts[] = $translatedText;
-											return $translatedText;
-										},
-										$text
-										);
-							} else {
-								$text = preg_replace_callback(
-										'/(?<!\w)' . preg_quote(trim($originalText), '/') . '(?!\w)/',
-										function ($matches) use ($translatedText, &$processedParts) {
-											if (in_array($matches[0], $processedParts, true)) {
-												return $matches[0];
+											// Check if this part is an excluded word - preserve as-is
+											$isExcluded = false;
+											$matchedExcludedWord = '';
+											foreach ($excludedWordsList as $excludedWord) {
+												if (strcasecmp(trim($part), trim($excludedWord)) === 0) {
+													$isExcluded = true;
+													$matchedExcludedWord = mb_strtolower(trim($excludedWord), 'UTF-8');
+													break;
+												}
 											}
-											$processedParts[] = $translatedText;
-											return $translatedText;
-										},
-										$text
-										);
+											
+											if ($isExcluded) {
+												$replacement = $excludedWordsReplacementMap[$matchedExcludedWord] ?? '';
+												if ($replacement !== '') {
+													$rebuiltText .= $replacement;
+													$anyTranslated = true;
+												} else {
+													$rebuiltText .= $part;
+												}
+											} else {
+												// Try to find an exact match for this fragment in DB
+												$normalizedPart = $caseInsensitive ? mb_strtolower(normalizeTextForIncremental($part, $settings, $originalLang, $translatedLang), 'UTF-8') : normalizeTextForIncremental($part, $settings, $originalLang, $translatedLang);
+												$fragTranslated = false;
+												foreach ($translationsArray as $originalText => $translatedText) {
+													$normalizedOrig = $caseInsensitive ? mb_strtolower(normalizeTextForIncremental($originalText, $settings, $originalLang, $translatedLang), 'UTF-8') : normalizeTextForIncremental($originalText, $settings, $originalLang, $translatedLang);
+													if (trim($normalizedPart) !== '' && trim($normalizedPart) === trim($normalizedOrig)) {
+														$rebuiltText .= $translatedText;
+														$fragTranslated = true;
+														$anyTranslated = true;
+														break;
+													}
+												}
+												if (!$fragTranslated) {
+													// Fragment not found in DB - keep original
+													$rebuiltText .= $part;
+												}
+											}
+										}
+
+										if ($anyTranslated) {
+											$text = $rebuiltText;
+											$found = true;
+										}
+									}
+								}
+							}
+						} else {
+							// Normal pattern matching (standard behavior)
+							// Apply translations without overriding longer translations
+							$processedParts = [];
+							foreach ($translationsArray as $originalText => $translatedText) {
+								$originalText = normalizeText($originalText);
+
+								if ($caseInsensitive) {
+									$text = preg_replace_callback(
+											'/(?<!\w)' . preg_quote(trim($originalText), '/') . '(?!\w)/ui',
+											function ($matches) use ($translatedText, &$processedParts) {
+												if (in_array($matches[0], $processedParts, true)) {
+													return $matches[0];
+												}
+												$processedParts[] = $translatedText;
+												return $translatedText;
+											},
+											$text
+											);
+								} else {
+									$text = preg_replace_callback(
+											'/(?<!\w)' . preg_quote(trim($originalText), '/') . '(?!\w)/',
+											function ($matches) use ($translatedText, &$processedParts) {
+												if (in_array($matches[0], $processedParts, true)) {
+													return $matches[0];
+												}
+												$processedParts[] = $translatedText;
+												return $translatedText;
+											},
+											$text
+											);
+								}
 							}
 						}
 						$node->innertext = $text;
@@ -1249,7 +1672,7 @@ add_action ( 'template_redirect', function () {
 					}
 					if (isset($node->nodes) && is_array($node->nodes)) {
 						foreach ($node->nodes as $child) {
-							processTextNodes($child, $excludedNodes, $translationsArray, $caseInsensitive, $matchQuotes);
+							processTextNodes($child, $excludedNodes, $translationsArray, $caseInsensitive, $matchQuotes, $incrementalEnabledPreserveNewTexts, $excludedWordsList, $excludedWordsReplacementMap, $settings, $originalLang, $translatedLang);
 						}
 					}
 				}
@@ -1264,7 +1687,7 @@ add_action ( 'template_redirect', function () {
 				uksort($translationsArray, function ($a, $b) {
 					return strlen($b) - strlen($a);
 				});
-					
+
 				// Sort alt translations by descending key length
 				uksort($altTranslationsArray, function ($a, $b) {
 					return strlen($b) - strlen($a);
@@ -1362,8 +1785,8 @@ add_action ( 'template_redirect', function () {
 				
 				$caseInsensitive = ! empty($settings['serverside_translations_caseinsensitive']);
 				$matchQuotes = ! empty($settings['serverside_translations_matchquotes']);
-				
-				processTextNodes($htmlObj, $excludedNodes, $translationsArray, $caseInsensitive, $matchQuotes);
+
+				processTextNodes($htmlObj, $excludedNodes, $translationsArray, $caseInsensitive, $matchQuotes, $incrementalEnabledPreserveNewTexts, $excludedWordsList, $excludedWordsReplacementMap, $settings, $originalLang, $translatedLang);
 				
 				// Replace page links in <a href="..."> tags based on translated aliases
 				if (!empty($translatedAliasesMap) || !empty($translatedAliasesRelativeMap)) {

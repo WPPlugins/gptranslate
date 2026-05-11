@@ -366,7 +366,7 @@ button.group-sync span.icon-refresh.icon-working {
 
 /* Zero state */
 .gptranslate-zero-state {
-	max-width: 720px;
+	max-width: 768px;
 	margin: 80px auto;
 	padding: 40px;
 	background: #ffffff;
@@ -776,6 +776,10 @@ div.wrap:has(#notranslations-notice) .button-warning.button-crawler {
 .gpt-drag-over-after {
   border-bottom: 3px solid #2271b1;
   box-shadow: 0 2px 6px rgba(34, 113, 177, 0.35);
+}
+
+li.select2-search input.select2-search__field {
+	min-height: 30px
 }
 
 /* Targetta ogni body che ha una classe 'branch-' seguita da un numero >= 7 */

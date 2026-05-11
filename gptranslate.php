@@ -4,7 +4,7 @@
  Plugin URI: https://gptranslate.storejextensions.org/
  Description: GPTranslate for Wordpress is the revolutionary multilanguage solution to automatically translate your Wordpress website thanks to the power of Artificial Intelligence like ChatGPT, Deepseek, Gemini,  Claude, DeepL and more. ⚠️GPTranslate FREE Mode active
  Author: JExtensions Store
- Version: 2.29
+ Version: 2.30
  Author URI: https://storejextensions.org
  License: GPLv2 or later
  License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -23,7 +23,7 @@ class GPTranslate {
     	return selected($current, $value, false);
     }
     
-    public static $pluginVersion = '2.29';
+    public static $pluginVersion = '2.30';
     
 	/**
 	 * Class constructor and settings inizializer with register_setting
@@ -34,7 +34,7 @@ class GPTranslate {
 		global $wpdb;
 		$this->table_name = $wpdb->prefix . 'gptranslate';
 
-		$this->version = '2.29';
+		$this->version = '2.30';
 		
 		$settings = get_option ( 'gptranslate_options', [ ] );
 
@@ -550,6 +550,7 @@ class GPTranslate {
         		'realtime_translations_retrigger_events' => ['click'],
         		'realtime_translations_retrigger_events_delay' => '200',
         		'realtime_translations_retrigger_force_google' => '0',
+        		'realtime_translations_retrigger_do_not_revert' => '0',
         		'translations_export_format' => '.csv',
         		'ignore_querystring' => '0',
         		'enable_indexer' => '0',
@@ -592,9 +593,17 @@ class GPTranslate {
         		'disable_control' => '0',
         		'custom_css' => '',
         		'disable_bootstrap_css' => '0',
-        		'lock_translations' => '1'
+        		'lock_translations' => '1',
+        		'incremental_enabled' => '0',
+        		'incremental_show_progress_popup' => '0',
+        		'incremental_excluded_css_selectors' => '#wpadminbar,.post-views-count,.post-meta-views,.entry-views,.views-count,.comment-count,.comments-link,.entry-date,.post-date,.publish-date,.updated,.modified,.wp-calendar,.calendar,.widget_recent_posts,.widget_recent_comments,.elementor-counter,.elementor-number-counter,.jet-counter,.counter-box,.rank-math-breadcrumb,.breadcrumb-trail,.wp-pagenumbers,.pagination,.rss-date,.post-meta-date,.social-count,.share-count,.read-more,.more-link,.author-name',
+        		'incremental_excluded_text_patterns' => '',
+        		'incremental_preserve_new_texts' => '1',
+        		'incremental_caseinsensitive' => '0',
+        		'incremental_filter_excluded_words' => '0',
+        		'incremental_filter_dictionary_keys' => '0',
         ];
-        
+
         // Se l'opzione non è ancora presente, la crea
         if (get_option('gptranslate_options') === false) {
         	add_option('gptranslate_options', $default_options);
@@ -1616,6 +1625,9 @@ class GPTranslate {
 		if(!isset ( $settings ['realtime_translations_retrigger_force_google'] )) {
 			$settings ['realtime_translations_retrigger_force_google'] = 0;
 		}
+		if(!isset ( $settings ['realtime_translations_retrigger_do_not_revert'] )) {
+			$settings ['realtime_translations_retrigger_do_not_revert'] = 0;
+		}
 		if(!isset ( $settings ['translate_srcimages'] )) {
 			$settings ['translate_srcimages'] = 0;
 		}
@@ -1729,6 +1741,7 @@ class GPTranslate {
 					     var gTranslateEngine = ' . (($settings['google_translate_engine'] == 1 || !trim($settings['chatgpt_apikey'])) ? 1 : 0) . ';
 						 var gTranslateMethod = ' . (int)($settings['google_translate_method'] ?? 0) . ';
 						 var gptRealtimeTranslationsRetriggerForceGoogle = ' . (int)$settings['realtime_translations_retrigger_force_google'] . ';
+						 var gptRealtimeTranslationsRetriggerDoNotRevert = ' . (int)$settings['realtime_translations_retrigger_do_not_revert'] . ';
 					     var translateEngineValue = "' . esc_js($settings['google_translate_engine']) . '";
 						 var gptPopupShadow = ' . (int)$settings ['popup_shadow'] . ';
 						 var gptDisableControl = ' . (int)$settings['disable_control'] . ';
@@ -1767,7 +1780,15 @@ class GPTranslate {
 				  "flags_location": "' . esc_js($flagsPath) . '",
 				  "flag_loading": "' . $settings['flag_loading'] . '",
 				  "flag_style": "' . $settings['flag_style'] . '",
-				  "widget_max_height": ' . (int)$settings['widget_max_height'] . '
+				  "widget_max_height": ' . (int)$settings['widget_max_height'] . ',
+				  "incremental_enabled": ' . (int)($settings['incremental_enabled'] ?? 0) . ',
+				  "incremental_show_progress_popup": ' . (int)($settings['incremental_show_progress_popup'] ?? 0) . ',
+				  "incremental_caseinsensitive": ' . (int)($settings['incremental_caseinsensitive'] ?? 0) . ',
+				  "incremental_filter_excluded_words": ' . (int)($settings['incremental_filter_excluded_words'] ?? 0) . ',
+				  "incremental_filter_dictionary_keys": ' . (int)($settings['incremental_filter_dictionary_keys'] ?? 0) . ',
+				  "incremental_excluded_css_selectors": "' . esc_js($settings['incremental_excluded_css_selectors'] ?? '#wpadminbar,.post-views-count,.post-meta-views,.entry-views,.views-count,.comment-count,.comments-link,.entry-date,.post-date,.publish-date,.updated,.modified,.wp-calendar,.calendar,.widget_recent_posts,.widget_recent_comments,.elementor-counter,.elementor-number-counter,.jet-counter,.counter-box,.rank-math-breadcrumb,.breadcrumb-trail,.wp-pagenumbers,.pagination,.rss-date,.post-meta-date,.social-count,.share-count,.read-more,.more-link,.author-name') . '",
+				  "incremental_excluded_text_patterns": "' . esc_js($settings['incremental_excluded_text_patterns'] ?? '') . '",
+				  "incremental_preserve_new_texts": ' . (int)($settings['incremental_preserve_new_texts'] ?? 1) . '
 		};');
 
 		$languageStringsScript = '';
@@ -3182,9 +3203,10 @@ function gpt_handle_request( WP_REST_Request $request ) {
 	$languageTranslated = sanitize_text_field( $params['language_translated'] ?? '' );
 	$translationEngine  = sanitize_text_field( $params['translation_engine']  ?? '' );
 	$retriggerTranslation = (int) sanitize_text_field( $params['retrigger']  ?? false );
-	
+	$isIncremental      = (int) sanitize_text_field( $params['incremental']  ?? 0 );
+
 	$now = current_time( 'mysql' );
-	
+
 	$response = [ 'result' => false ];
 		
 	if ( $task === 'storetranslations' ) {
@@ -3227,41 +3249,85 @@ function gpt_handle_request( WP_REST_Request $request ) {
 		// Only if it is a retrigger then ignore the db processing
 		if($retriggerTranslation !== 1) {
 			if ( $existing_id ) {
-				// If lock_translations is enabled globally, skip the UPDATE silently
-				if ( !empty($opts['lock_translations']) ) {
-					$response['result'] = false;
+				if ( $isIncremental ) {
+					// Incremental update: ALWAYS merge only new/modified translations (safe - never touch alt_translations or translated_alias)
+					$existing_record = $wpdb->get_row( $wpdb->prepare(
+						"SELECT translations FROM {$table}" . // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+						" WHERE id = %d",
+						(int) $existing_id
+					), ARRAY_A );
+
+					if ( $existing_record ) {
+						// Merge translations: respect lock_translations setting
+						$existing_trans = json_decode( $existing_record['translations'], true ) ?: [];
+						$new_trans = json_decode( $fullTranslations, true ) ?: [];
+
+						// If lock_translations enabled: preserve existing (even more conservative on incremental)
+						// If lock_translations disabled: allow updates to existing translations
+						if ( !empty($opts['lock_translations']) ) {
+							$merged_trans = array_merge( $new_trans, $existing_trans );  // existing wins
+						} else {
+							$merged_trans = array_merge( $existing_trans, $new_trans );  // new wins (updates)
+						}
+
+						$update_data = [
+							'translations'     => wp_json_encode( $merged_trans ),
+							'translate_date'   => $now,
+							'translation_engine' => $translationEngine,
+							// Never touch alt_translations or translated_alias on incremental updates
+						];
+
+						$updated = $wpdb->update( // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+								$table,
+								$update_data,
+								[ 'id' => (int) $existing_id ],
+								[ '%s', '%s', '%s' ],
+								[ '%d' ]
+								);
+						$response['result'] = ( $updated !== false );
+					} else {
+						$response['result'] = false;
+					}
 				} else {
-					// UPDATE
-					$updated = $wpdb->update( // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-							$table,
-							[
-								'translations'     => $fullTranslations,
-								'alt_translations' => $altTranslations,
-								'translated_alias' => $translatedAlias,
-								'translate_date'   => $now,
-								'translation_engine' => $translationEngine,
-							],
-							[ 'id' => (int) $existing_id ],
-							[ '%s', '%s', '%s', '%s', '%s' ],
-							[ '%d' ]
-							);
-					$response['result'] = ( $updated !== false );
+					// Full (non-incremental) update: protected by lock_translations setting
+					if ( !empty($opts['lock_translations']) ) {
+						// lock_translations enabled: skip full UPDATE
+						$response['result'] = false;
+					} else {
+						// lock_translations disabled: overwrite everything (2.29 behavior)
+						$updated = $wpdb->update( // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+								$table,
+								[
+									'translations'     => $fullTranslations,
+									'alt_translations' => $altTranslations,
+									'translated_alias' => $translatedAlias,
+									'translate_date'   => $now,
+									'translation_engine' => $translationEngine,
+								],
+								[ 'id' => (int) $existing_id ],
+								[ '%s', '%s', '%s', '%s', '%s' ],
+								[ '%d' ]
+								);
+						$response['result'] = ( $updated !== false );
+					}
 				}
 			} else {
 				// INSERT
+				$insert_data = [
+					'pagelink'           => $pageLink,
+					'translations'       => $fullTranslations,
+					'alt_translations'   => $altTranslations,
+					'translated_alias'   => $translatedAlias,
+					'languageoriginal'   => $languageOriginal,
+					'languagetranslated' => $languageTranslated,
+					'published'          => 1,
+					'translate_date'     => $now,
+					'translation_engine' => $translationEngine,
+				];
+
 				$inserted = $wpdb->insert( // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 						$table,
-						[
-							'pagelink'           => $pageLink,
-							'translations'       => $fullTranslations,
-							'alt_translations'   => $altTranslations,
-							'translated_alias'   => $translatedAlias,
-							'languageoriginal'   => $languageOriginal,
-							'languagetranslated' => $languageTranslated,
-							'published'          => 1,
-							'translate_date'     => $now,
-							'translation_engine' => $translationEngine,
-						],
+						$insert_data,
 						[ '%s','%s','%s','%s','%s','%s','%d','%s','%s' ]
 					);
 				$response['result'] = ( $inserted !== false );
@@ -3312,7 +3378,7 @@ function gpt_handle_request( WP_REST_Request $request ) {
 						$languageTranslated
 				), ARRAY_A);
 			}
-			
+
 			if ($row) {
 				$response['result']           = true;
 				$response['translations']     = json_decode($row['translations'], true) ?: [];
