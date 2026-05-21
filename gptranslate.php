@@ -4,7 +4,7 @@
  Plugin URI: https://gptranslate.storejextensions.org/
  Description: GPTranslate for Wordpress is the revolutionary multilanguage solution to automatically translate your Wordpress website thanks to the power of Artificial Intelligence like ChatGPT, Deepseek, Gemini,  Claude, DeepL and more. ⚠️GPTranslate FREE Mode active
  Author: JExtensions Store
- Version: 2.30
+ Version: 2.31
  Author URI: https://storejextensions.org
  License: GPLv2 or later
  License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -23,7 +23,7 @@ class GPTranslate {
     	return selected($current, $value, false);
     }
     
-    public static $pluginVersion = '2.30';
+    public static $pluginVersion = '2.31';
     
 	/**
 	 * Class constructor and settings inizializer with register_setting
@@ -34,7 +34,7 @@ class GPTranslate {
 		global $wpdb;
 		$this->table_name = $wpdb->prefix . 'gptranslate';
 
-		$this->version = '2.30';
+		$this->version = '2.31';
 		
 		$settings = get_option ( 'gptranslate_options', [ ] );
 
@@ -607,6 +607,9 @@ class GPTranslate {
         // Se l'opzione non è ancora presente, la crea
         if (get_option('gptranslate_options') === false) {
         	add_option('gptranslate_options', $default_options);
+        	// New clean install: show guided wizard once (no forced redirect).
+        	add_option('gptranslate_wizard_completed', 0, '', false);
+        	add_option('gptranslate_wizard_first_redirect_done', 0, '', false);
         }
 
     }
@@ -624,6 +627,7 @@ class GPTranslate {
     	
     	// Now you can safely add a differently named submenu
     	add_submenu_page('gptranslate', esc_html($this->loadTranslations('PLG_GPTRANSLATE_SETTINGS_MENU_TITLE')), esc_html($this->loadTranslations('PLG_GPTRANSLATE_SETTINGS_MENU_TITLE')), 'manage_options', 'gptranslate-settings', [$this, 'settings_page']);
+    	add_submenu_page('gptranslate', 'Wizard', 'Wizard', 'manage_options', 'gptranslate-wizard', [$this, 'wizard_page']);
     }
 
     /**
@@ -639,7 +643,339 @@ class GPTranslate {
 				    const PLG_GPTRANSLATE_REMOVE = "' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_REMOVE')) . '";
 				</script>';
     }
-
+    
+    public function wizard_page() {
+    	$options = get_option('gptranslate_options', []);
+    	$currentLanguage = isset($options['language']) ? (string)$options['language'] : 'en';
+    	$currentEngine = isset($options['google_translate_engine']) ? (string)$options['google_translate_engine'] : '1';
+    	$currentModel = isset($options['chatgpt_model']) ? (string)$options['chatgpt_model'] : 'gpt-5.5';
+    	$currentApiKey = isset($options['chatgpt_apikey']) ? (string)$options['chatgpt_apikey'] : '';
+    	$currentServerside = isset($options['serverside_translations']) ? (string)$options['serverside_translations'] : '0';
+    	$currentServersideMethod = isset($options['serverside_translations_method']) ? (string)$options['serverside_translations_method'] : 'regex';
+    	$currentMetadata = isset($options['translate_metadata']) ? (string)$options['translate_metadata'] : '0';
+    	$currentSetHtmlLang = isset($options['set_html_lang']) ? (string)$options['set_html_lang'] : '0';
+    	$currentAddCanonical = isset($options['add_canonical']) ? (string)$options['add_canonical'] : '0';
+    	$currentAddAlternate = isset($options['add_alternate']) ? (string)$options['add_alternate'] : '0';
+    	$currentRewriteLanguageUrl = isset($options['rewrite_language_url']) ? (string)$options['rewrite_language_url'] : '0';
+    	$currentRewriteLanguageAlias = isset($options['rewrite_language_alias']) ? (string)$options['rewrite_language_alias'] : '0';
+    	$currentRewritePageLinks = isset($options['rewrite_page_links']) ? (string)$options['rewrite_page_links'] : '0';
+    	$currentPosition = isset($options['float_position']) ? (string)$options['float_position'] : 'bottom-left';
+    	$currentEnabledLanguages = isset($options['languages']) && is_array($options['languages']) ? array_map('strtolower', $options['languages']) : ['en', 'it', 'de', 'fr', 'es', 'pt'];
+    	$wizardLanguages = [];
+    	$baseLanguageFile = plugin_dir_path(__FILE__) . 'language/en-GB/gptranslate.ini';
+    	$baseLanguageStrings = file_exists($baseLanguageFile) ? parse_ini_file($baseLanguageFile, false, INI_SCANNER_NORMAL) : [];
+    	if (is_array($baseLanguageStrings)) {
+    		foreach ($baseLanguageStrings as $k => $v) {
+    			if (strpos($k, 'PLG_GPTRANSLATE_LANGUAGE_NAME_') === 0) {
+    				$suffix = substr($k, strlen('PLG_GPTRANSLATE_LANGUAGE_NAME_'));
+    				$langCode = strtolower(str_replace('_', '-', $suffix));
+    				if ($langCode !== '') {
+    					$wizardLanguages[$langCode] = $this->loadTranslations($k);
+    				}
+    			}
+    		}
+    	}
+    	if (empty($wizardLanguages)) {
+    		$wizardLanguages = ['en' => 'English', 'it' => 'Italian', 'de' => 'German', 'fr' => 'French', 'es' => 'Spanish'];
+    	}
+    	asort($wizardLanguages, SORT_NATURAL | SORT_FLAG_CASE);
+    	?>
+		<div class="gpw-wrap">
+			<div class="gpw-shell">
+				<div class="gpw-breadcrumb">WordPress Admin &rsaquo; GPTranslate &rsaquo; Wizard</div>
+				<div class="gpw-card">
+						<div class="gpw-fun-layer" aria-hidden="true">
+						<div class="gpw-orb gpw-orb-a"></div>
+						<div class="gpw-orb gpw-orb-b"></div>
+						<div class="gpw-orb gpw-orb-c"></div>
+						<div class="gpw-filament gpw-filament-a"></div>
+						<div class="gpw-filament gpw-filament-b"></div>
+					</div>
+					<div class="gpw-burst-layer" id="gpw-burst-layer" aria-hidden="true"></div>
+					<canvas id="gpw-particles" class="gpw-particles" aria-hidden="true"></canvas>
+					<div class="gpw-progress">
+						<div class="gpw-step-slot"><div class="gpw-step is-active" data-stepdot="1">1</div><span class="gpw-step-label"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_WIZARD_STEP_WELCOME')); ?></span></div><div class="gpw-line"></div>
+						<div class="gpw-step-slot"><div class="gpw-step" data-stepdot="2">2</div><span class="gpw-step-label"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_WIZARD_STEP_LANGUAGE')); ?></span></div><div class="gpw-line"></div>
+						<div class="gpw-step-slot"><div class="gpw-step" data-stepdot="3">3</div><span class="gpw-step-label"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_WIZARD_STEP_ENGINE')); ?></span></div><div class="gpw-line"></div>
+						<div class="gpw-step-slot"><div class="gpw-step" data-stepdot="4">4</div><span class="gpw-step-label"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_WIZARD_STEP_SERVERSIDE')); ?></span></div><div class="gpw-line"></div>
+						<div class="gpw-step-slot"><div class="gpw-step" data-stepdot="5">5</div><span class="gpw-step-label"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_WIZARD_STEP_METADATA')); ?></span></div><div class="gpw-line"></div>
+						<div class="gpw-step-slot"><div class="gpw-step" data-stepdot="6">6</div><span class="gpw-step-label"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_WIZARD_STEP_REWRITE')); ?></span></div><div class="gpw-line"></div>
+						<div class="gpw-step-slot"><div class="gpw-step" data-stepdot="7">7</div><span class="gpw-step-label"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_WIZARD_STEP_DONE')); ?></span></div>
+					</div>
+					<div class="gpw-content">
+						<section class="gpw-panel" data-step="1">
+							<h2><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_WIZARD_WELCOME_TITLE')); ?></h2>
+							<p><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_WIZARD_WELCOME_DESC')); ?></p>
+							<div class="gpw-switchbox gpw-switchbox-row">
+								<div class="gpw-choice-card gpw-choice-card-single gpw-info-card">
+									<span class="gpw-info-icon dashicons dashicons-superhero-alt" aria-hidden="true"></span>
+									<span class="gpw-choice-title"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_WIZARD_WELCOME_CARD1_TITLE')); ?></span>
+									<span class="gpw-choice-desc"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_WIZARD_WELCOME_CARD1_DESC')); ?></span>
+								</div>
+								<div class="gpw-choice-card gpw-choice-card-single gpw-info-card">
+									<span class="gpw-info-icon dashicons dashicons-chart-line" aria-hidden="true"></span>
+									<span class="gpw-choice-title"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_WIZARD_WELCOME_CARD2_TITLE')); ?></span>
+									<span class="gpw-choice-desc"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_WIZARD_WELCOME_CARD2_DESC')); ?></span>
+								</div>
+								<div class="gpw-choice-card gpw-choice-card-single gpw-info-card">
+									<span class="gpw-info-icon dashicons dashicons-controls-repeat" aria-hidden="true"></span>
+									<span class="gpw-choice-title"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_WIZARD_WELCOME_CARD3_TITLE')); ?></span>
+									<span class="gpw-choice-desc"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_WIZARD_WELCOME_CARD3_DESC')); ?></span>
+								</div>
+							</div>
+						</section>
+						<section class="gpw-panel" data-step="2" style="display:none;">
+							<h2><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_WIZARD_LANGUAGES_TITLE')); ?></h2>
+							<p><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_WIZARD_LANGUAGES_DESC')); ?></p>
+							<div class="gpw-lang-grid">
+								<div class="gpw-lang-col">
+									<label for="gpw_language" class="gpw-field-title"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_CHATGPT_ORIGINAL_LANGUAGE')); ?></label>
+									<select id="gpw_language">
+										<?php foreach ($wizardLanguages as $lCode => $lLabel) : ?>
+											<option value="<?php echo esc_attr($lCode); ?>" <?php selected($currentLanguage, $lCode); ?>><?php echo esc_html($lLabel); ?></option>
+										<?php endforeach; ?>
+									</select>
+									<p class="gpw-field-desc"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_CHATGPT_ORIGINAL_LANGUAGE_DESC')); ?></p>
+								</div>
+								<div class="gpw-lang-col">
+									<label class="gpw-field-title"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_ENABLED_LANGUAGES')); ?></label>
+									<select id="gpw_languages_enabled" class="select2-dropdown" multiple>
+										<?php foreach ($wizardLanguages as $lCode => $lLabel) : ?>
+											<option value="<?php echo esc_attr($lCode); ?>" <?php selected(in_array($lCode, $currentEnabledLanguages, true)); ?>><?php echo esc_html($lLabel); ?></option>
+										<?php endforeach; ?>
+									</select>
+									<p class="gpw-field-desc"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_ENABLED_LANGUAGES_DESC')); ?></p>
+								</div>
+							</div>
+						</section>
+						<section class="gpw-panel" data-step="3" style="display:none;">
+							<h2><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_WIZARD_AI_PROVIDER_TITLE')); ?></h2>
+							<p><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_WIZARD_AI_PROVIDER_DESC')); ?></p>
+							<select id="gpw_engine" style="display:none;">
+								<option value="1" <?php selected($currentEngine, '1'); ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_CHATGPT_TRANSLATION_ENGINE_GTRANSLATE')); ?></option>
+								<option value="0" <?php selected($currentEngine, '0'); ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_CHATGPT_TRANSLATION_ENGINE_CHATGPT')); ?></option>
+							</select>
+							<div class="gpw-provider-grid" id="gpw_provider_grid">
+								<button type="button" class="gpw-provider-card" data-provider="googleai">
+									<span class="gpw-provider-dot"></span>
+									<strong>Google AI</strong>
+									<small><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_CHATGPT_TRANSLATION_ENGINE_GTRANSLATE')); ?></small>
+								</button>
+								<button type="button" class="gpw-provider-card" data-provider="openai">
+									<span class="gpw-provider-dot"></span>
+									<strong>OpenAI</strong>
+									<small>ChatGPT models</small>
+								</button>
+								<button type="button" class="gpw-provider-card" data-provider="claude">
+									<span class="gpw-provider-dot"></span>
+									<strong>Claude</strong>
+									<small>Anthropic models</small>
+								</button>
+								<button type="button" class="gpw-provider-card" data-provider="gemini">
+									<span class="gpw-provider-dot"></span>
+									<strong>Gemini</strong>
+									<small>Google Gemini models</small>
+								</button>
+								<button type="button" class="gpw-provider-card" data-provider="deepseek">
+									<span class="gpw-provider-dot"></span>
+									<strong>DeepSeek</strong>
+									<small>DeepSeek models</small>
+								</button>
+								<button type="button" class="gpw-provider-card" data-provider="deepl">
+									<span class="gpw-provider-dot"></span>
+									<strong>DeepL</strong>
+									<small>DeepL API</small>
+								</button>
+							</div>
+							<div id="gpw_model_wrap">
+								<label for="gpw_model" id="gpw_model_label"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_WIZARD_CHOOSE_MODEL')); ?></label>
+								<select id="gpw_model">
+									<option value="gpt-3.5-turbo" <?php selected($currentModel, 'gpt-3.5-turbo'); ?>>GPT-3.5-Turbo</option>
+									<option value="gpt-4" <?php selected($currentModel, 'gpt-4'); ?>>GPT-4</option>
+									<option value="gpt-4o" <?php selected($currentModel, 'gpt-4o'); ?>>GPT-4o</option>
+									<option value="gpt-4o-mini" <?php selected($currentModel, 'gpt-4o-mini'); ?>>GPT-4o Mini</option>
+									<option value="gpt-4.1" <?php selected($currentModel, 'gpt-4.1'); ?>>GPT-4.1</option>
+									<option value="gpt-4.1-mini" <?php selected($currentModel, 'gpt-4.1-mini'); ?>>GPT-4.1 Mini</option>
+									<option value="gpt-4.1-nano" <?php selected($currentModel, 'gpt-4.1-nano'); ?>>GPT-4.1 Nano</option>
+									<option value="gpt-5" <?php selected($currentModel, 'gpt-5'); ?>>GPT-5</option>
+									<option value="gpt-5-mini" <?php selected($currentModel, 'gpt-5-mini'); ?>>GPT-5 Mini</option>
+									<option value="gpt-5-nano" <?php selected($currentModel, 'gpt-5-nano'); ?>>GPT-5 Nano</option>
+									<option value="gpt-5.1" <?php selected($currentModel, 'gpt-5.1'); ?>>GPT-5.1</option>
+									<option value="gpt-5.2" <?php selected($currentModel, 'gpt-5.2'); ?>>GPT-5.2</option>
+									<option value="gpt-5.4-mini" <?php selected($currentModel, 'gpt-5.4-mini'); ?>>GPT-5.4 Mini</option>
+									<option value="gpt-5.4-nano" <?php selected($currentModel, 'gpt-5.4-nano'); ?>>GPT-5.4 Nano</option>
+									<option value="gpt-5.4" <?php selected($currentModel, 'gpt-5.4'); ?>>GPT-5.4</option>
+									<option value="gpt-5.5" <?php selected($currentModel, 'gpt-5.5'); ?>>GPT-5.5</option>
+									<option value="deepseek-chat" <?php selected($currentModel, 'deepseek-chat'); ?>>DeepSeek Chat</option>
+									<option value="gemini-2.5-flash" <?php selected($currentModel, 'gemini-2.5-flash'); ?>>Gemini 2.5 Flash</option>
+									<option value="gemini-2.5-pro" <?php selected($currentModel, 'gemini-2.5-pro'); ?>>Gemini 2.5 Pro</option>
+									<option value="gemini-3-flash-preview" <?php selected($currentModel, 'gemini-3-flash-preview'); ?>>Gemini 3.1 Flash Preview</option>
+									<option value="gemini-3.1-flash-lite-preview" <?php selected($currentModel, 'gemini-3.1-flash-lite-preview'); ?>>Gemini 3.1 Flash Lite Preview</option>
+									<option value="gemini-3.1-pro-preview" <?php selected($currentModel, 'gemini-3-pro-preview'); ?>>Gemini 3.1 Pro Preview</option>
+									<option value="claude-sonnet-4-5" <?php selected($currentModel, 'claude-sonnet-4-5'); ?>>Claude Sonnet 4.5</option>
+									<option value="claude-haiku-4-5" <?php selected($currentModel, 'claude-haiku-4-5'); ?>>Claude Haiku 4.5</option>
+									<option value="claude-opus-4-6" <?php selected($currentModel, 'claude-opus-4-6'); ?>>Claude Opus 4.6</option>
+									<option value="google-cloud-translation-api" <?php selected($currentModel, 'google-cloud-translation-api'); ?>>Google Cloud Translation API</option>
+									<option value="deepl-api" <?php selected($currentModel, 'deepl-api'); ?>>DeepL API</option>
+								</select>
+								<div class="gpw-apikey-wrap">
+									<label for="gpw_apikey" id="gpw_apikey_label" data-template="<?php echo esc_attr($this->loadTranslations('PLG_GPTRANSLATE_CHATGPT_APIKEY')); ?>"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_CHATGPT_APIKEY')); ?></label>
+									<div class="gpw-apikey-inputrow">
+										<input type="password" id="gpw_apikey" value="<?php echo esc_attr($currentApiKey); ?>" autocomplete="off">
+										<button type="button" class="button gpw-apikey-toggle" id="gpw_apikey_toggle" title="<?php echo esc_attr($this->loadTranslations('PLG_GPTRANSLATE_APIKEY_SHOW')); ?>">
+											<span class="dashicons dashicons-visibility"></span>
+										</button>
+										<button type="button" class="button" id="gpw_apikey_test"><span class="dashicons dashicons-yes-alt" aria-hidden="true"></span><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_TEST_APIKEY')); ?></button>
+									</div>
+									<div id="gpw_apikey_test_result" class="gpw-apikey-test-result" style="display:none;"></div>
+								</div>
+							</div>
+							<div id="gpw_google_method_wrap" class="gpw-method-card" style="display:none;">
+								<label for="gpw_google_method" class="gpw-method-title"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_GOOGLE_TRANSLATE_METHOD')); ?></label>
+								<select id="gpw_google_method">
+									<option value="0" <?php selected((string)($options['google_translate_method'] ?? '0'), '0'); ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_GOOGLE_TRANSLATE_METHOD_STANDARD')); ?></option>
+									<option value="1" <?php selected((string)($options['google_translate_method'] ?? '0'), '1'); ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_GOOGLE_TRANSLATE_METHOD_TRANSLATEHTML')); ?></option>
+								</select>
+								<p class="gpw-method-desc"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_GOOGLE_TRANSLATE_METHOD_DESC')); ?></p>
+							</div>
+						</section>
+						<section class="gpw-panel" data-step="4" style="display:none;">
+							<h2><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_SERVERSIDE_TRANSLATIONS')); ?></h2>
+							<p><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_SERVERSIDE_TRANSLATIONS_DESC')); ?></p>
+							<div class="gpw-switchbox">
+								<label class="gpw-choice-card gpw-choice-card-single<?php echo ($currentServerside === '1') ? ' is-selected' : ''; ?>">
+									<input type="checkbox" id="gpw_serverside_toggle" <?php checked($currentServerside, '1'); ?>>
+									<span class="gpw-choice-toggle"></span>
+									<span class="gpw-choice-title"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_SERVERSIDE_TRANSLATIONS')); ?></span>
+									<span class="gpw-choice-desc">Enable server-side HTML output translation.</span>
+								</label>
+							</div>
+							<div id="gpw_serverside_method_wrap" class="gpw-method-card">
+								<label for="gpw_serverside_method" class="gpw-method-title"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_SERVERSIDE_TRANSLATIONS_METHOD')); ?></label>
+								<select id="gpw_serverside_method">
+									<option value="regex" <?php selected($currentServersideMethod, 'regex'); ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_SERVERSIDE_TRANSLATIONS_METHOD_REGEX')); ?></option>
+									<option value="domdocument" <?php selected($currentServersideMethod, 'domdocument'); ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_SERVERSIDE_TRANSLATIONS_METHOD_DOMDOCUMENT')); ?></option>
+									<option value="simplehtmldom" <?php selected($currentServersideMethod, 'simplehtmldom'); ?>><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_SERVERSIDE_TRANSLATIONS_METHOD_SIMPLEHTMLDOM')); ?></option>
+								</select>
+								<p class="gpw-method-desc"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_SERVERSIDE_TRANSLATIONS_METHOD_DESC_WIZARD')); ?></p>
+							</div>
+						</section>
+						<section class="gpw-panel" data-step="5" style="display:none;">
+							<h2><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_TRANSLATE_METADATA')); ?></h2>
+							<p><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_TRANSLATE_METADATA_DESC')); ?></p>
+							<div class="gpw-switchbox">
+								<label class="gpw-choice-card gpw-choice-card-single<?php echo ($currentMetadata === '1') ? ' is-selected' : ''; ?>">
+									<input type="checkbox" id="gpw_metadata_toggle" <?php checked($currentMetadata, '1'); ?>>
+									<span class="gpw-choice-toggle"></span>
+									<span class="gpw-choice-title"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_TRANSLATE_METADATA')); ?></span>
+									<span class="gpw-choice-desc">Translate title, description and metadata.</span>
+								</label>
+							</div>
+							<div id="gpw_metadata_extras_wrap" class="gpw-switchbox gpw-switchbox-row" style="display:none;">
+								<label class="gpw-choice-card gpw-choice-card-single<?php echo ($currentAddCanonical === '1') ? ' is-selected' : ''; ?>">
+									<input type="checkbox" id="gpw_add_canonical" <?php checked($currentAddCanonical, '1'); ?>>
+									<span class="gpw-choice-toggle"></span>
+									<span class="gpw-choice-title"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_ADD_CANONICAL')); ?></span>
+									<span class="gpw-choice-desc"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_ADD_CANONICAL_DESC_WIZARD')); ?></span>
+								</label>
+								<label class="gpw-choice-card gpw-choice-card-single<?php echo ($currentAddAlternate === '1') ? ' is-selected' : ''; ?>">
+									<input type="checkbox" id="gpw_add_alternate" <?php checked($currentAddAlternate, '1'); ?>>
+									<span class="gpw-choice-toggle"></span>
+									<span class="gpw-choice-title"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_ADD_ALTERNATE')); ?></span>
+									<span class="gpw-choice-desc"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_ADD_ALTERNATE_DESC_WIZARD')); ?></span>
+								</label>
+								<label class="gpw-choice-card gpw-choice-card-single<?php echo ($currentSetHtmlLang === '1') ? ' is-selected' : ''; ?>">
+									<input type="checkbox" id="gpw_set_html_lang" <?php checked($currentSetHtmlLang, '1'); ?>>
+									<span class="gpw-choice-toggle"></span>
+									<span class="gpw-choice-title"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_SET_HTML_LANG')); ?></span>
+									<span class="gpw-choice-desc"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_SET_HTML_LANG_DESC_WIZARD')); ?></span>
+								</label>
+							</div>
+						</section>
+						<section class="gpw-panel" data-step="6" style="display:none;">
+							<h2><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_WIZARD_URL_REWRITING_TITLE')); ?></h2>
+							<p><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_WIZARD_URL_REWRITING_DESC')); ?></p>
+							<div class="gpw-switchbox gpw-switchbox-row gpw-rewrite-primary-row">
+								<label class="gpw-choice-card gpw-choice-card-single<?php echo ($currentRewriteLanguageUrl === '1') ? ' is-selected' : ''; ?>">
+									<input type="checkbox" id="gpw_rewrite_language_url" <?php checked($currentRewriteLanguageUrl, '1'); ?>>
+									<span class="gpw-choice-toggle"></span>
+									<span class="gpw-choice-title"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_REWRITE_LANGUAGE_URL')); ?></span>
+									<span class="gpw-choice-desc"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_REWRITE_LANGUAGE_URL_DESC_WIZARD')); ?></span>
+								</label>
+							</div>
+							<div id="gpw_rewrite_children_wrap" class="gpw-switchbox gpw-switchbox-row gpw-rewrite-children-row">
+								<label id="gpw_rewrite_language_alias_wrap" class="gpw-choice-card gpw-choice-card-single<?php echo ($currentRewriteLanguageAlias === '1') ? ' is-selected' : ''; ?>">
+									<input type="checkbox" id="gpw_rewrite_language_alias" <?php checked($currentRewriteLanguageAlias, '1'); ?>>
+									<span class="gpw-choice-toggle"></span>
+									<span class="gpw-choice-title"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_REWRITE_LANGUAGE_ALIAS')); ?></span>
+									<span class="gpw-choice-desc"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_REWRITE_LANGUAGE_ALIAS_DESC_WIZARD')); ?></span>
+								</label>
+								<label id="gpw_rewrite_page_links_wrap" class="gpw-choice-card gpw-choice-card-single<?php echo ($currentRewritePageLinks === '1') ? ' is-selected' : ''; ?>">
+									<input type="checkbox" id="gpw_rewrite_page_links" <?php checked($currentRewritePageLinks, '1'); ?>>
+									<span class="gpw-choice-toggle"></span>
+									<span class="gpw-choice-title"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_REWRITE_PAGE_LINKS')); ?></span>
+									<span class="gpw-choice-desc"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_REWRITE_PAGE_LINKS_DESC_WIZARD')); ?></span>
+								</label>
+							</div>
+						</section>
+						<section class="gpw-panel" data-step="7" style="display:none;">
+							<h2><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_POSITION')); ?></h2>
+							<p><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_POSITION_DESC')); ?></p>
+							<select id="gpw_position">
+								<option value="bottom-left" <?php selected($currentPosition, 'bottom-left'); ?>>Bottom left</option>
+								<option value="bottom-right" <?php selected($currentPosition, 'bottom-right'); ?>>Bottom right</option>
+								<option value="top-left" <?php selected($currentPosition, 'top-left'); ?>>Top left</option>
+								<option value="top-right" <?php selected($currentPosition, 'top-right'); ?>>Top right</option>
+								<option value="inline" <?php selected($currentPosition, 'inline'); ?>>Inline</option>
+							</select>
+							<p id="gpw-inline-hint" class="gpw-inline-hint" style="display:none;">Use shortcode <code>[gptranslate]</code> when position is inline.</p>
+							<div id="gpw_completion_panel" class="gpw-completion" style="display:none;">
+								<h2><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_WIZARD_DONE_TITLE')); ?></h2>
+								<p><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_WIZARD_DONE_DESC')); ?></p>
+								<div class="gpw-completion-table">
+									<div class="gpw-completion-row"><strong><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_WIZARD_DONE_PROVIDER')); ?></strong><span id="gpw_done_provider"></span><a href="<?php echo esc_url(admin_url('admin.php?page=gptranslate-settings')); ?>"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_WIZARD_DONE_EDIT')); ?></a></div>
+									<div class="gpw-completion-row"><strong id="gpw_done_model_label"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_WIZARD_DONE_MODEL')); ?></strong><span id="gpw_done_model"></span><a href="<?php echo esc_url(admin_url('admin.php?page=gptranslate-settings')); ?>"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_WIZARD_DONE_EDIT')); ?></a></div>
+									<div class="gpw-completion-row"><strong><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_CHATGPT_ORIGINAL_LANGUAGE')); ?></strong><span id="gpw_done_original_language"></span><a href="<?php echo esc_url(admin_url('admin.php?page=gptranslate-settings')); ?>"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_WIZARD_DONE_EDIT')); ?></a></div>
+									<div class="gpw-completion-row"><strong><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_ENABLED_LANGUAGES')); ?></strong><span id="gpw_done_enabled_languages"></span><a href="<?php echo esc_url(admin_url('admin.php?page=gptranslate-settings')); ?>"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_WIZARD_DONE_EDIT')); ?></a></div>
+									<div class="gpw-completion-row"><strong><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_SERVERSIDE_TRANSLATIONS')); ?></strong><span id="gpw_done_serverside"></span><a href="<?php echo esc_url(admin_url('admin.php?page=gptranslate-settings')); ?>"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_WIZARD_DONE_EDIT')); ?></a></div>
+									<div class="gpw-completion-row"><strong><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_WIZARD_URL_REWRITING_TITLE')); ?></strong><span id="gpw_done_rewrite"></span><a href="<?php echo esc_url(admin_url('admin.php?page=gptranslate-settings')); ?>"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_WIZARD_DONE_EDIT')); ?></a></div>
+									<div class="gpw-completion-row"><strong><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_WIZARD_DONE_METADATA')); ?></strong><span id="gpw_done_metadata"></span><a href="<?php echo esc_url(admin_url('admin.php?page=gptranslate-settings')); ?>"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_WIZARD_DONE_EDIT')); ?></a></div>
+									<div class="gpw-completion-row"><strong><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_POSITION')); ?></strong><span id="gpw_done_position"></span><a href="<?php echo esc_url(admin_url('admin.php?page=gptranslate-settings')); ?>"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_WIZARD_DONE_EDIT')); ?></a></div>
+								</div>
+								<div class="gpw-completion-actions">
+									<a class="button button-primary" href="<?php echo esc_url(admin_url('admin.php?page=gptranslate')); ?>"><span class="dashicons dashicons-translation gpw-start-icon"></span><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_WIZARD_DONE_START_TRANSLATING')); ?></a>
+									<a class="button" href="<?php echo esc_url(admin_url('admin.php?page=gptranslate-settings')); ?>"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_WIZARD_DONE_EDIT_SETTINGS')); ?></a>
+								</div>
+							</div>
+						</section>
+					</div>
+					<div class="gpw-actions">
+						<button type="button" class="button" id="gpw_prev" disabled><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_WIZARD_PREVIOUS')); ?></button>
+						<button type="button" class="button button-primary" id="gpw_next"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_WIZARD_NEXT')); ?></button>
+						<button type="button" class="button button-primary" id="gpw_save" style="display:none;"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_SAVECONFIG')); ?></button>
+					</div>
+				</div>
+				<div class="gpw-footer"><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_WIZARD_FOOTER')); ?></div>
+			</div>
+		</div>
+		<div class="gpw-hoppy-assistant" id="gpw_hoppy_assistant" aria-live="polite">
+			<button type="button" class="gpw-hoppy-close" id="gpw_hoppy_close" aria-label="Close">×</button>
+			<div class="gpw-hoppy-bubble" id="gpw_hoppy_bubble"></div>
+			<div class="gpw-hoppy-avatar"><img
+				id="gpw_hoppy_avatar_img"
+				src="<?php echo esc_url(plugins_url('assets/images/wizard-hoppy-wave.svg', __FILE__)); ?>"
+				data-step1-src="<?php echo esc_url(plugins_url('assets/images/wizard-hoppy-wave.svg', __FILE__)); ?>"
+				data-step2-src="<?php echo esc_url(plugins_url('assets/images/wizard-hoppy-focus.svg', __FILE__)); ?>"
+				data-step3-src="<?php echo esc_url(plugins_url('assets/images/wizard-hoppy-think.svg', __FILE__)); ?>"
+				data-step4-src="<?php echo esc_url(plugins_url('assets/images/wizard-hoppy-alert.svg', __FILE__)); ?>"
+				data-step5-src="<?php echo esc_url(plugins_url('assets/images/wizard-hoppy-eager.svg', __FILE__)); ?>"
+				data-step6-src="<?php echo esc_url(plugins_url('assets/images/wizard-hoppy-focus.svg', __FILE__)); ?>"
+				data-step7-src="<?php echo esc_url(plugins_url('assets/images/wizard-hoppy-cheer.svg', __FILE__)); ?>"
+				alt="Hoppy"></div>
+		</div>
+		<?php
+	}
+    
     /**
      * Translation records pages, list and edit
      *
@@ -1991,6 +2327,34 @@ class GPTranslate {
     }
 }
 
+/**
+ * Redirect to Wizard only once on fresh install:
+ * first click on GPTranslate Translations/Settings opens Wizard, then never forced again.
+ */
+add_action('admin_init', function() {
+	if (!is_admin() || !current_user_can('manage_options')) {
+		return;
+	}
+	if (wp_doing_ajax()) {
+		return;
+	}
+	$page = isset($_GET['page']) ? sanitize_key($_GET['page']) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	if ($page !== 'gptranslate' && $page !== 'gptranslate-settings') {
+		return;
+	}
+	// Fresh install only (option explicitly set to 0 at first install)
+	if ((int)get_option('gptranslate_wizard_completed', -1) !== 0) {
+		return;
+	}
+	// Force only once
+	if ((int)get_option('gptranslate_wizard_first_redirect_done', 0) === 1) {
+		return;
+	}
+	update_option('gptranslate_wizard_first_redirect_done', 1, false);
+	wp_safe_redirect(admin_url('admin.php?page=gptranslate-wizard'));
+	exit;
+});
+
 // Force WordPress.org update check on plugin activation
 register_activation_hook( __FILE__, function() {
 	if ( function_exists('wp_update_plugins') ) {
@@ -2013,17 +2377,6 @@ if ( ! wp_next_scheduled( 'gptranslate_daily_update_check' ) ) {
 register_deactivation_hook( __FILE__, function() {
 	wp_clear_scheduled_hook( 'gptranslate_daily_update_check' );
 });
-		
-/**
- * Global function to add links to WP
- *
- * @access public
- */
-add_filter('plugin_action_links_' . plugin_basename(__FILE__), function($links) {
-    $settings_link = '<a href="admin.php?page=gptranslate">' . esc_html(GPTranslate::loadTranslation('PLG_GPTRANSLATE_SETTINGS_MENU_TITLE')) . '</a>';
-    array_unshift($links, $settings_link);
-    return $links;
-});
 
 /**
  * Add main admin scripts for example to manage records add/delete functions
@@ -2032,11 +2385,30 @@ add_filter('plugin_action_links_' . plugin_basename(__FILE__), function($links) 
  */
 add_action('admin_enqueue_scripts', function() {
 	if(isset($_GET['page']) && strpos(sanitize_key($_GET['page']), 'gptranslate') !== false) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$currentPage = sanitize_key($_GET['page']);
 		// Enqueue JS
 		wp_enqueue_script ( 'gptranslate-js', plugin_dir_url ( __FILE__ ) . 'assets/js/admin.js', [ ], GPTranslate::$pluginVersion, true );
 		wp_enqueue_script ( 'gptranslate-js-select2', plugin_dir_url ( __FILE__ ) . 'assets/js/select2.min.js', [ 'jquery' ], GPTranslate::$pluginVersion, true );
-
-		if(sanitize_key($_GET['page']) != 'gptranslate-settings' && !isset($_GET['action'])) {
+		
+		if ($currentPage === 'gptranslate-wizard') {
+			wp_enqueue_script('gptranslate-wizard-js', plugin_dir_url(__FILE__) . 'assets/js/wizard.js', [], GPTranslate::$pluginVersion, true);
+			wp_enqueue_style('gptranslate-wizard-css', plugin_dir_url(__FILE__) . 'assets/css/wizard.css', [], GPTranslate::$pluginVersion);
+			wp_add_inline_script('gptranslate-wizard-js', '
+				const PLG_GPTRANSLATE_WIZARD_SAVE_ERROR = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_WIZARD_SAVE_ERROR')) . '";
+				const PLG_GPTRANSLATE_WIZARD_NETWORK_ERROR = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_WIZARD_NETWORK_ERROR')) . '";
+				const PLG_GPTRANSLATE_WIZARD_HOPPY_STEP1 = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_WIZARD_HOPPY_STEP1')) . '";
+				const PLG_GPTRANSLATE_WIZARD_HOPPY_STEP2 = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_WIZARD_HOPPY_STEP2')) . '";
+				const PLG_GPTRANSLATE_WIZARD_HOPPY_STEP3 = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_WIZARD_HOPPY_STEP3')) . '";
+				const PLG_GPTRANSLATE_WIZARD_HOPPY_STEP4 = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_WIZARD_HOPPY_STEP4')) . '";
+				const PLG_GPTRANSLATE_WIZARD_HOPPY_STEP5 = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_WIZARD_HOPPY_STEP5')) . '";
+				const PLG_GPTRANSLATE_WIZARD_HOPPY_STEP6 = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_WIZARD_HOPPY_STEP6')) . '";
+				const PLG_GPTRANSLATE_WIZARD_HOPPY_STEP7 = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_WIZARD_HOPPY_STEP7')) . '";
+				const PLG_GPTRANSLATE_WIZARD_DONE_MODEL = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_WIZARD_DONE_MODEL')) . '";
+				const PLG_GPTRANSLATE_WIZARD_DONE_TRANSLATION_METHOD = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_WIZARD_DONE_TRANSLATION_METHOD')) . '";
+			', 'before');
+		}
+		
+		if($currentPage != 'gptranslate-settings' && $currentPage != 'gptranslate-wizard' && !isset($_GET['action'])) {
 			wp_enqueue_script ( 'crawler-js', plugin_dir_url ( __FILE__ ) . 'assets/js/crawler.js', [ ], GPTranslate::$pluginVersion, true );
 		}
 
@@ -2044,23 +2416,25 @@ add_action('admin_enqueue_scripts', function() {
 		wp_enqueue_style ( 'gptranslate-css', plugin_dir_url ( __FILE__ ) . 'assets/css/admin.css', [ ], GPTranslate::$pluginVersion );
 		wp_enqueue_style ( 'gptranslate-css-select2', plugin_dir_url ( __FILE__ ) . 'assets/css/select2.min.css', [ ], GPTranslate::$pluginVersion );
 
-		if(sanitize_key($_GET['page']) != 'gptranslate-settings' && !isset($_GET['action'])) {
+		if($currentPage != 'gptranslate-settings' && $currentPage != 'gptranslate-wizard' && !isset($_GET['action'])) {
 			wp_enqueue_style ( 'crawler-css', plugin_dir_url ( __FILE__ ) . 'assets/css/crawler.css', [ ], GPTranslate::$pluginVersion );
 		}
 
 		wp_localize_script('gptranslate-js', 'gptranslate_vars', [
-			'ajaxurl' => admin_url('admin-ajax.php'),
-			'nonce' => wp_create_nonce('gptranslate_migrate_translations'),
-			'deletenonce' => wp_create_nonce('gptranslate_delete_translations'),
-			'gptranslateNonce' => wp_create_nonce('gptranslate_crawler_nonce'),
-			'testApikeyNonce' => wp_create_nonce('gptranslate_test_apikey'),
-			'gptApiKey' => hash( 'sha256', get_site_url() ),
-			'i18n_test_apikey' => __('Test API Key', 'gptranslate'),
-			'i18n_test_apikey_testing' => __('Testing...', 'gptranslate'),
-			'i18n_test_apikey_success' => __('API Key Valid', 'gptranslate'),
-			'i18n_test_apikey_error' => __('API Key Error', 'gptranslate'),
-			'i18n_test_apikey_empty' => __('Please enter an API Key first', 'gptranslate'),
-			'i18n_apikey_required' => __('API Key is required.', 'gptranslate')
+				'ajaxurl' => admin_url('admin-ajax.php'),
+				'nonce' => wp_create_nonce('gptranslate_migrate_translations'),
+				'deletenonce' => wp_create_nonce('gptranslate_delete_translations'),
+				'gptranslateNonce' => wp_create_nonce('gptranslate_crawler_nonce'),
+				'testApikeyNonce' => wp_create_nonce('gptranslate_test_apikey'),
+				'wizardNonce' => wp_create_nonce('gptranslate_wizard_nonce'),
+				'wizardFirstRun' => (get_option('gptranslate_wizard_completed', null) === 0) ? 1 : 0,
+				'gptApiKey' => hash( 'sha256', get_site_url() ),
+				'i18n_test_apikey' => GPTranslate::loadTranslation('PLG_GPTRANSLATE_TEST_APIKEY'),
+				'i18n_test_apikey_testing' => GPTranslate::loadTranslation('PLG_GPTRANSLATE_TEST_APIKEY_TESTING'),
+				'i18n_test_apikey_success' => GPTranslate::loadTranslation('PLG_GPTRANSLATE_TEST_APIKEY_SUCCESS'),
+				'i18n_test_apikey_error' => GPTranslate::loadTranslation('PLG_GPTRANSLATE_TEST_APIKEY_ERROR'),
+				'i18n_test_apikey_empty' => GPTranslate::loadTranslation('PLG_GPTRANSLATE_TEST_APIKEY_EMPTY'),
+				'i18n_apikey_required' => GPTranslate::loadTranslation('PLG_GPTRANSLATE_APIKEY_REQUIRED')
 		]);
 	} else {
 		// Not on a GPTranslate page - check if there's an auto-crawl queue for this user
@@ -2251,6 +2625,63 @@ function gptranslate_toggle_serverside_handler() {
 		wp_send_json_error(array('message' => 'Error: ' . $e->getMessage()));
 	}
 }
+
+// ============================================================================
+// AJAX handler for wizard management
+// ============================================================================
+add_action('wp_ajax_gptranslate_complete_wizard', function () {
+	check_ajax_referer('gptranslate_wizard_nonce', 'nonce');
+	if (!current_user_can('manage_options')) {
+		wp_send_json_error('Unauthorized');
+	}
+	update_option('gptranslate_wizard_completed', 1, false);
+	wp_send_json_success(['completed' => 1]);
+});
+	
+add_action('wp_ajax_gptranslate_save_wizard', function () {
+	check_ajax_referer('gptranslate_wizard_nonce', 'nonce');
+	if (!current_user_can('manage_options')) {
+		wp_send_json_error('Unauthorized');
+	}
+	$opts = get_option('gptranslate_options', []);
+	$opts['language'] = isset($_POST['language']) ? sanitize_text_field(wp_unslash($_POST['language'])) : ($opts['language'] ?? 'en');
+	$sourceLang = strtolower((string) $opts['language']);
+	$rawEnabled = isset($_POST['enabled_languages']) ? wp_unslash($_POST['enabled_languages']) : '[]';
+	$decodedEnabled = json_decode((string) $rawEnabled, true);
+	$enabledLangs = [];
+	if (is_array($decodedEnabled)) {
+		foreach ($decodedEnabled as $lang) {
+			$lang = strtolower(sanitize_text_field((string) $lang));
+			if ($lang !== '') {
+				$enabledLangs[] = $lang;
+			}
+		}
+	}
+	$opts['languages'] = array_values(array_unique(array_merge([$sourceLang], $enabledLangs)));
+	$opts['google_translate_engine'] = isset($_POST['engine']) ? sanitize_text_field(wp_unslash($_POST['engine'])) : ($opts['google_translate_engine'] ?? '1');
+	$opts['chatgpt_model'] = isset($_POST['model']) ? sanitize_text_field(wp_unslash($_POST['model'])) : ($opts['chatgpt_model'] ?? 'gpt-5.5');
+	$opts['google_translate_method'] = isset($_POST['google_method']) ? sanitize_text_field(wp_unslash($_POST['google_method'])) : ($opts['google_translate_method'] ?? '0');
+	$opts['chatgpt_apikey'] = isset($_POST['apikey']) ? sanitize_text_field(wp_unslash($_POST['apikey'])) : ($opts['chatgpt_apikey'] ?? '');
+	$opts['serverside_translations'] = isset($_POST['serverside']) ? sanitize_text_field(wp_unslash($_POST['serverside'])) : ($opts['serverside_translations'] ?? '1');
+	$opts['serverside_translations_method'] = isset($_POST['serverside_method']) ? sanitize_text_field(wp_unslash($_POST['serverside_method'])) : ($opts['serverside_translations_method'] ?? 'regex');
+	// Keep wizard behavior aligned with main settings: enabling server-side translations
+	// also enables language detection + autotranslate detected language.
+	if ((string) $opts['serverside_translations'] === '1') {
+		$opts['detect_current_language'] = '1';
+		$opts['autotranslate_detected_language'] = '1';
+	}
+	$opts['translate_metadata'] = isset($_POST['metadata']) ? sanitize_text_field(wp_unslash($_POST['metadata'])) : ($opts['translate_metadata'] ?? '0');
+	$opts['add_canonical'] = isset($_POST['add_canonical']) ? sanitize_text_field(wp_unslash($_POST['add_canonical'])) : ($opts['add_canonical'] ?? '0');
+	$opts['add_alternate'] = isset($_POST['add_alternate']) ? sanitize_text_field(wp_unslash($_POST['add_alternate'])) : ($opts['add_alternate'] ?? '0');
+	$opts['set_html_lang'] = isset($_POST['set_html_lang']) ? sanitize_text_field(wp_unslash($_POST['set_html_lang'])) : ($opts['set_html_lang'] ?? '0');
+	$opts['rewrite_language_url'] = isset($_POST['rewrite_language_url']) ? sanitize_text_field(wp_unslash($_POST['rewrite_language_url'])) : ($opts['rewrite_language_url'] ?? '0');
+	$opts['rewrite_language_alias'] = isset($_POST['rewrite_language_alias']) ? sanitize_text_field(wp_unslash($_POST['rewrite_language_alias'])) : ($opts['rewrite_language_alias'] ?? '0');
+	$opts['rewrite_page_links'] = isset($_POST['rewrite_page_links']) ? sanitize_text_field(wp_unslash($_POST['rewrite_page_links'])) : ($opts['rewrite_page_links'] ?? '0');
+	$opts['float_position'] = isset($_POST['position']) ? sanitize_text_field(wp_unslash($_POST['position'])) : ($opts['float_position'] ?? 'bottom-left');
+	update_option('gptranslate_options', $opts);
+	update_option('gptranslate_wizard_completed', 1, false);
+	wp_send_json_success(['saved' => 1]);
+});
 
 // ============================================================================
 // AJAX handler for getting already-translated URLs (crawler fast skip)
@@ -3108,6 +3539,9 @@ function gptranslate_realtime_sitemap() {
 add_filter('plugin_action_links_' . plugin_basename(__FILE__), function ($links) {
 	// Remove the default 'Settings' item
 	unset($links[0]);
+	
+	$wizard_link = '<a href="' . esc_url(admin_url('admin.php?page=gptranslate-wizard')) . '">Wizard</a>';
+	array_unshift($links, $wizard_link);
 	
 	$settings_link = '<a href="' . esc_url(admin_url('admin.php?page=gptranslate-settings')) . '">' . esc_html(GPTranslate::loadTranslation('PLG_GPTRANSLATE_SETTINGS_MENU_TITLE')) . '</a>';
 	array_unshift($links, $settings_link);

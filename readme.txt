@@ -3,7 +3,7 @@
 Tags: translate, multilingual, translation, language, localization
 Tested up to: 7.0
 Requires PHP: 7.2
-Stable tag: 2.30
+Stable tag: 2.31
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -260,9 +260,9 @@ Yes. GPTranslate gives full localization of your WordPress website.
 == Screenshots ==
 
 1. WPTuts featured video - "How to Make Your Website Multilingual in Minutes Using AI"
-2. The admin interface where you manage the list of translations.
-3. Settings for languages.
-4. Settings for AI translation integration.
+2. The wizard to easily setup the plugin GPTranslate for WordPress to translate with AI providers
+3. The admin interface where you manage the list of translations.
+4. Choose original and enabled languages
 5. The admin interface for editing translations.
 6. Comparison table of GPTranslate and other translation plugins
 7. AI Agent Crawler
@@ -270,6 +270,9 @@ Yes. GPTranslate gives full localization of your WordPress website.
 
 
 == Changelog ==
+
+= 2.31 =
+- Wizard app for easy plugin setup and configuration with step-by-step guidance and automatic detection of optimal settings based on the website structure and content
 
 = 2.30 =
 - New incremental/differential translation system: detects page content changes and translates only new or modified text instead of entire pages
