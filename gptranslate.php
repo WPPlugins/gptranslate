@@ -4,7 +4,7 @@
  Plugin URI: https://gptranslate.storejextensions.org/
  Description: GPTranslate for Wordpress is the revolutionary multilanguage solution to automatically translate your Wordpress website thanks to the power of Artificial Intelligence like ChatGPT, Deepseek, Gemini,  Claude, DeepL and more. ⚠️GPTranslate FREE Mode active
  Author: JExtensions Store
- Version: 2.31
+ Version: 2.32
  Author URI: https://storejextensions.org
  License: GPLv2 or later
  License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -23,7 +23,7 @@ class GPTranslate {
     	return selected($current, $value, false);
     }
     
-    public static $pluginVersion = '2.31';
+    public static $pluginVersion = '2.32';
     
 	/**
 	 * Class constructor and settings inizializer with register_setting
@@ -34,7 +34,7 @@ class GPTranslate {
 		global $wpdb;
 		$this->table_name = $wpdb->prefix . 'gptranslate';
 
-		$this->version = '2.31';
+		$this->version = '2.32';
 		
 		$settings = get_option ( 'gptranslate_options', [ ] );
 
@@ -1131,9 +1131,9 @@ class GPTranslate {
 			'</form>';
 			
 			echo '<script>
-				    const initialTranslations = ' . (json_encode($translationsArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '{}') . ';
-				    const initialAltTranslations = ' . (json_encode($altTranslationsArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) ?: '{}') . ';
-				    		
+				    const initialTranslations = ' . (json_encode($translationsArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?: '{}') . ';
+				    const initialAltTranslations = ' . (json_encode($altTranslationsArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP) ?: '{}') . ';
+
 				    const PLG_GPTRANSLATE_ORIGINAL_TEXT = "' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_ORIGINAL_TEXT')) . '";
 				    const PLG_GPTRANSLATE_TRANSLATED_TEXT = "' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_TRANSLATED_TEXT')) . '";
 				    const PLG_GPTRANSLATE_DELETE = "' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_DELETE')) . '";
@@ -2015,8 +2015,9 @@ class GPTranslate {
 						 var gptServerSideLightLink = "' . esc_js($lightweightEndpoint) . '";';
 		}
 		$inlineScript .= '
-						 var gptApiKey = "' . esc_js(hash( 'sha256', get_site_url() )) . '";
-						 var gptAjaxSecret = "' . esc_js(hash('sha256', 'gptranslate')) . '";
+						 var gptApiKey = "' . esc_js(gptranslate_get_api_secret()) . '";
+						 var gptAjaxSecret = "' . esc_js(gptranslate_get_api_secret()) . '";
+						 var gptRestNonce = "' . esc_js(wp_create_nonce('wp_rest')) . '";
 					     var gptLiveSite = "' . esc_js(get_site_url()) . '";
 					     var gptStorage = ' . ($settings['storage_type'] === 'session' ? 'window.sessionStorage' : 'window.localStorage') . ';
 					     var gptMaxTranslationsPerRequest = ' . (int)$settings['max_translations_per_request'] . ';
@@ -2428,7 +2429,8 @@ add_action('admin_enqueue_scripts', function() {
 				'testApikeyNonce' => wp_create_nonce('gptranslate_test_apikey'),
 				'wizardNonce' => wp_create_nonce('gptranslate_wizard_nonce'),
 				'wizardFirstRun' => (get_option('gptranslate_wizard_completed', null) === 0) ? 1 : 0,
-				'gptApiKey' => hash( 'sha256', get_site_url() ),
+				'gptApiKey' => gptranslate_get_api_secret(),
+				'restNonce' => wp_create_nonce('wp_rest'),
 				'i18n_test_apikey' => GPTranslate::loadTranslation('PLG_GPTRANSLATE_TEST_APIKEY'),
 				'i18n_test_apikey_testing' => GPTranslate::loadTranslation('PLG_GPTRANSLATE_TEST_APIKEY_TESTING'),
 				'i18n_test_apikey_success' => GPTranslate::loadTranslation('PLG_GPTRANSLATE_TEST_APIKEY_SUCCESS'),
@@ -2503,7 +2505,8 @@ add_action('admin_enqueue_scripts', function() {
 				wp_localize_script('crawler-js', 'gptranslate_vars', [
 					'ajaxurl' => admin_url('admin-ajax.php'),
 					'gptranslateNonce' => wp_create_nonce('gptranslate_crawler_nonce'),
-					'gptApiKey' => hash('sha256', get_site_url()),
+					'gptApiKey' => gptranslate_get_api_secret(),
+					'restNonce' => wp_create_nonce('wp_rest'),
 				]);
 			}
 
@@ -3569,19 +3572,52 @@ add_filter('site_transient_update_plugins', function($transient) {
 	return $transient;
 });
 */
-		
+
+/**
+ * Get (or lazily create) the cryptographically random API secret.
+ *
+ * Replaces the predictable hash('sha256', get_site_url()) shared secret.
+ * The value is generated once with wp_generate_password() (which uses
+ * a cryptographically secure RNG) and persisted in wp_options.
+ *
+ * @return string
+ */
+function gptranslate_get_api_secret() {
+	$secret = get_option( 'gptranslate_api_secret' );
+	if ( empty( $secret ) || ! is_string( $secret ) || strlen( $secret ) < 32 ) {
+		$secret = wp_generate_password( 64, false, false );
+		update_option( 'gptranslate_api_secret', $secret, false );
+	}
+	return $secret;
+}
+
 /**
  * Permission callback public API
  * @param WP_REST_Request $request
  * @return bool|WP_Error
  */
 function gptranslate_public_permission( WP_REST_Request $request ) {
-	// 1) Controllo chiave API inviata via header
-	$headerApiKey = $request->get_header('x-gptranslate-key');
-	$restApiKey = hash( 'sha256', get_site_url() );
-	if ( $headerApiKey != $restApiKey) {
+	// 1) Random API secret sent via header (constant-time comparison)
+	$headerApiKey = (string) $request->get_header('x-gptranslate-key');
+	$restApiKey   = gptranslate_get_api_secret();
+	if ( ! hash_equals( $restApiKey, $headerApiKey ) ) {
 		return new WP_Error( 'rest_forbidden', esc_html(GPTranslate::loadTranslation('PLG_GPTRANSLATE_FORBIDDEN_APIKEY')), [ 'status' => 403 ] );
 	}
+
+	// 2) Nonce verification for write operations (CSRF protection)
+	$params = $request->get_json_params();
+	if ( empty( $params ) ) {
+		$params = $request->get_body_params();
+	}
+	$task       = isset( $params['task'] ) ? sanitize_text_field( $params['task'] ) : '';
+	$writeTasks = array( 'storetranslations', 'syncTranslation' );
+	if ( in_array( $task, $writeTasks, true ) ) {
+		$nonce = $request->get_header('X-WP-Nonce');
+		if ( empty( $nonce ) || ! wp_verify_nonce( $nonce, 'wp_rest' ) ) {
+			return new WP_Error( 'rest_forbidden_nonce', 'Invalid or expired security token (nonce).', [ 'status' => 403 ] );
+		}
+	}
+
 	return true;
 }
 

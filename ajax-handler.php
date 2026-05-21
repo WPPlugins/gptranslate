@@ -52,10 +52,16 @@ foreach ($headers as $name => $value) {
 	}
 }
 
-// Validate API key - simple shared secret hash
-$expected_key = hash('sha256', 'gptranslate');
+// Validate API key - cryptographically random secret stored in wp_options.
+// SHORTINIT does not load the options API, so query the option table directly.
+$expected_key = $wpdb->get_var(
+	$wpdb->prepare(
+		"SELECT option_value FROM {$wpdb->options} WHERE option_name = %s LIMIT 1",
+		'gptranslate_api_secret'
+	)
+);
 
-if ($headerApiKey !== $expected_key) {
+if ($expected_key === null || $expected_key === '' || !is_string($headerApiKey) || !hash_equals((string) $expected_key, $headerApiKey)) {
 	http_response_code(403);
 	echo json_encode(['result' => false, 'error' => 'Forbidden']);
 	exit;

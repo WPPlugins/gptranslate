@@ -3,7 +3,7 @@
 Tags: translate, multilingual, translation, language, localization
 Tested up to: 7.0
 Requires PHP: 7.2
-Stable tag: 2.31
+Stable tag: 2.32
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -270,6 +270,12 @@ Yes. GPTranslate gives full localization of your WordPress website.
 
 
 == Changelog ==
+
+= 2.32 =
+- Security: hardened the translation editor against stored XSS - translation records are now rendered with safe DOM APIs instead of innerHTML
+- Security: JSON data injected into admin pages is now escaped with JSON_HEX_TAG to prevent script-context breakout
+- Security: replaced the predictable shared API secret with a cryptographically random secret stored in the database
+- Security: added WordPress nonce verification to REST write operations (storetranslations, syncTranslation) for CSRF protection
 
 = 2.31 =
 - Wizard app for easy plugin setup and configuration with step-by-step guidance and automatic detection of optimal settings based on the website structure and content
