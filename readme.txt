@@ -3,7 +3,7 @@
 Tags: translate, multilingual, translation, language, localization
 Tested up to: 7.0
 Requires PHP: 7.2
-Stable tag: 2.32
+Stable tag: 2.32.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -28,9 +28,9 @@ Thanks to its revolutionary **AI Agent Crawler™**, GPTranslate acts like an au
 
 == More than just translate ==
 
-It doesn’t simply translate — it **acts**: crawling every page, detecting all visible and hidden text, metadata, and attributes, and performing translations using the latest AI models like ChatGPT 5, Gemini, DeepSeek, Claude, DeepL, Google Cloud Translation, and Google AI.
+It doesn’t simply translate — it **operates intelligently**: crawling every page, detecting all visible and hidden text, metadata, and attributes, and performing translations using the latest AI models like ChatGPT 5, Gemini, DeepSeek, Claude, Grok, DeepL, Google Cloud Translation, and Google AI.
 
-👉 Looking for a multilingual localization solution? GPTranslate offers modern AI models (ChatGPT, Gemini, DeepSeek, Claude, DeepL) for higher quality translations and includes a fully automated AI crawler that other plugins do not offer.
+👉 Looking for a multilingual localization solution? GPTranslate offers modern AI models (ChatGPT, Gemini, DeepSeek, Claude, Grok, DeepL) for higher quality translations and includes a fully automated AI crawler that other plugins do not offer.
 
 Featured by [WPTuts!](https://wptuts.co.uk/best-wordpress-translation-plugin-gpt-powered-gptranslate-deep-dive/) Watch the GPTranslate video by Paul: [youtube https://youtu.be/Qf9u_64nRvY]
 
@@ -38,6 +38,7 @@ Featured by [WPTuts!](https://wptuts.co.uk/best-wordpress-translation-plugin-gpt
 
 * **AI Agent Crawler™:** An autonomous system that scans, analyzes, and translates your website automatically.
 * **AI-Powered Translations:** Natural and accurate translations using the power of AI.
+* **Media SRC Localization:** Automatically replace localized `src` URLs for images, iframes and videos using the translations defined in the alt attributes translations list.
 * **Cost-Effective:** Translate for free or save AI credits by storing translations in a database. Reuse existing translations instantly without repeated costs. Get your entire website translated using ChatGPT and DeepSeek for just $2!
 * **Unlimited language translations** — GPTranslate Full version has no usage quotas, no hidden fees. It's a cheap and scalable localization solution compared to competitors.
 * **Multilingual Mastery:** Supports over 100 languages and even reads the page text aloud!
@@ -50,7 +51,7 @@ Featured by [WPTuts!](https://wptuts.co.uk/best-wordpress-translation-plugin-gpt
 [Features comparison table](https://storejextensions.org/images/gptranslate-infographic.png) | [Pricing comparison table](https://storejextensions.org/images/gptranslate-pricing.png)
 
 
-GPTranslate brings the next generation of **AI-powered translation** to WordPress. Using advanced technologies like ChatGPT (GPT-5), DeepSeek, Claude, DeepL, Google Gemini, Google Cloud Translation and Google AI, the plugin instantly transforms your website into a fully multilingual platform.  
+GPTranslate brings the next generation of **AI-powered translation** to WordPress. Using advanced technologies like ChatGPT (GPT-5), DeepSeek, Claude, Grok, DeepL, Google Gemini, Google Cloud Translation and Google AI, the plugin instantly transforms your website into a fully multilingual platform.  
 
 Unlike traditional translation tools, GPTranslate features an autonomous **AI Agent Crawler™** that scans every page, detects visible and hidden text, metadata, slugs, attributes, and automatically translates everything into your selected languages.
 
@@ -60,8 +61,8 @@ GPTranslate stores translations in the database that can be **edited, managed an
 With GPTranslate and ChatGPT 5, your WordPress website **speaks every language** like never before. Try it now and take your global communication to the next level!
 
 🌍 Tired of manually translating your WordPress site?
-🌐 Meet GPTranslate - the ultimate multilanguage localization solution powered by AI!
-🔹 Say Goodbye to Manual Translations, Hello to Effortless Multilanguage Localization Management!
+🌐 Meet GPTranslate - the ultimate multilingual localization solution powered by AI!
+🔹 Say Goodbye to Manual Translations, Hello to Effortless Multilingual Localization Management!
 
 = GPTranslate features =
 
@@ -79,7 +80,7 @@ Requires a DeepSeek plan
 📌 Claude integration™
 Requires a Claude plan
 
-📌 Google Gemini, DeepL and Google Cloud Translation integration™
+📌 Google Gemini, Grok, DeepL and Google Cloud Translation integration™
 Starts with a free tier
 
 📌 Google AI Integration™
@@ -100,20 +101,23 @@ Automatically detects page content changes and translates only new or modified t
 📌 Text Analysis
 Extract and translate every piece of text on a page
 
-📌 Multilanguage URLs
-Handle multilanguage URLs and transliteration for better SEO, translate metadata and add canonical and hreflang alternate tags for each language to improve SEO
+📌 Multilingual URLs
+Handle multilingual URLs and transliteration for better SEO, translate metadata and add canonical and hreflang alternate tags for each language to improve SEO
 
 📌 Attributes translation
 Also attributes of HTML tags like 'alt' for images, 'title', 'value' and 'placeholder' can be automatically translated for better SEO, accessibility and UX
+
+📌 Media src localization
+Automatically translate/replace the `src` attributes of images, iframes and videos based on the translations defined in the alt attributes translations list, useful for serving different localized media per language
 
 📌 Integration with all extensions and templates
 Translations are processed based on the page HTML so it makes no difference which extension, page builder or template you are using
 
 📌 WordPress Native Integration
-Add missing languages to WordPress’s native multilanguage system
+Add missing languages to WordPress’s native multilingual system
 
 📌 Auto-Translation
-Detects browser language or the WordPress multilanguage for automatic translation
+Detects browser language or the WordPress multilingual for automatic translation
 
 📌 Text Reader
 Read page text aloud for an immersive experience
@@ -122,7 +126,7 @@ Read page text aloud for an immersive experience
 GPTranslate includes an XML sitemap generator for all translated URLs
 
 📌 Multiple Layouts
-Display GPTranslate as a floating widget or standard WordPress module with multilanguage flags
+Display GPTranslate as a floating widget or standard WordPress module with multilingual flags
 
 📌 Import/Export Translations (CSV & XLIFF)  
 Easily export all translations in CSV or industry-standard XLIFF format, so professional translators can refine content using CAT tools (Trados, MemoQ, etc.) and then reimport the corrected files back into WordPress with one click
@@ -163,6 +167,9 @@ A fully automated system that:
 ### 🤖 ChatGPT Integration  
 Supports GPT-5, GPT-4 and GPT-3.5 models for natural, human-like translations.
 
+### 🚀 Grok Integration  
+Supports Grok models from xAI for high-quality AI-powered translations.
+
 ### ⚡ DeepSeek and Claude Integration  
 High-performance, ultra-efficient AI translation engine.
 
@@ -180,7 +187,7 @@ Store translations locally to avoid repeated API usage and reduce costs.
 
 ### 📝 Full Translation Management  
 Edit, refine or override any translated text.  
-Set different images for each language version.
+Set different localized media sources (images, iframes and videos) for each language version.
 
 ### ⚡ Incremental Translations System™
 Automatically detects when page content is updated and translates only what changed — identifying new and modified text segments, sending only those to the AI engine, and merging results with existing translations. Reduces API costs by up to 95% for frequently updated pages.
@@ -228,7 +235,7 @@ Download and read the [PDF documentation]( https://storejextensions.org/gptransl
 == Frequently Asked Questions ==
 
 = 1. Does GPTranslate use AI to translate WordPress automatically? =
-Yes. GPTranslate uses ChatGPT, DeepSeek, Gemini, Google Cloud Translation, Claude, DeepL and Google AI to automatically translate pages, posts, WooCommerce products, menus, widgets, shortcodes and metadata.
+Yes. GPTranslate uses ChatGPT, DeepSeek, Gemini, Grok, Google Cloud Translation, Claude, DeepL and Google AI to automatically translate pages, posts, WooCommerce products, menus, widgets, shortcodes and metadata.
 
 = 2. Will it translate URLs, slugs and SEO metadata? =
 Yes. GPTranslate automatically translates URL slugs, meta titles, descriptions, canonical URLs, hreflang tags and all SEO-critical fields.
@@ -237,7 +244,7 @@ Yes. GPTranslate automatically translates URL slugs, meta titles, descriptions, 
 Yes. It works with any builder or theme because it processes the final rendered HTML.
 
 = 4. Does GPTranslate offer better translations than Google Translate or GTranslate? =
-Yes. GPTranslate uses modern AI models such as ChatGPT, DeepSeek, Claude, DeepL and Gemini, which produce far more natural and accurate translations.
+Yes. GPTranslate uses modern AI models such as ChatGPT, DeepSeek, Claude, Grok, DeepL and Gemini, which produce far more natural and accurate translations.
 
 = 5. Is there a free translation option with no limits? =
 Yes. Google AI offers unlimited free usage, allowing you to translate entire websites at zero cost.
@@ -257,6 +264,9 @@ Yes. GPTranslate does not use cookies and is fully GDPR-compliant.
 = 10. Does GPTranslate give full localization? =
 Yes. GPTranslate gives full localization of your WordPress website. 
 
+= 11. If I don’t renew the PRO license, will GPTranslate stop working or lose translations? =
+No. The plugin does not stop working and your existing translations remain stored in your database. License renewal is only needed for continued updates, premium support and access to future PRO releases.
+
 == Screenshots ==
 
 1. WPTuts featured video - "How to Make Your Website Multilingual in Minutes Using AI"
@@ -270,6 +280,15 @@ Yes. GPTranslate gives full localization of your WordPress website.
 
 
 == Changelog ==
+
+= 2.32.5 =
+- Added Grok (xAI) support across settings, wizard, runtime translation flow, and API key testing
+- Added Google Cloud Translation API provider in the setup wizard with updated provider layout consistency
+- Added Claude Opus 4.7 model support
+- Added localized hreflang output support for alternative flags (for example `es-MX` in addition to `es`)
+- Added support to translate `src` for `iframe` and `video` tags using the same alt-translations workflow used for images
+- Improved placeholder translation scanning to include placeholders outside `form` wrappers (`input` and `textarea` globally)
+- Fixed detect current/original language mutex behavior when server-side translations are re-enabled from settings
 
 = 2.32 =
 - Security: hardened the translation editor against stored XSS - translation records are now rendered with safe DOM APIs instead of innerHTML
@@ -298,7 +317,7 @@ Yes. GPTranslate gives full localization of your WordPress website.
 - Removed sanitize_text_field stripping UTF-8 from server variables
 - Fixed 301 redirect stripping UTF-8 characters in language-prefixed URLs
 - Fixed language prefix insertion for subfolder installations
-- Fixed multilanguage routing with UTF-8 characters in slugs
+- Fixed multilingual routing with UTF-8 characters in slugs
 - Fixed URL query string handling with language rewrite
 
 = 2.28.1 =
@@ -485,7 +504,7 @@ Yes. GPTranslate gives full localization of your WordPress website.
 * Codebase updated for full PHP 8.3 compatibility and deprecated function cleanup
 
 = 2.10 =
-* Added support for real multilanguage URLs with translated alias slugs for SEO-friendly, language-consistent URLs
+* Added support for real multilingual URLs with translated alias slugs for SEO-friendly, language-consistent URLs
 * Added dynamic meta title translation based on the translated page content for better localized SEO
 
 = 2.9 =

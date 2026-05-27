@@ -407,6 +407,12 @@ button.group-sync span.icon-refresh.icon-working {
 .translation-row textarea {
 	width: 198px;
 	height: 60px;
+	resize: both;
+}
+
+.translation-row button,
+.translation-row label.badge {
+	white-space: nowrap;
 }
 
 /* Translation row */

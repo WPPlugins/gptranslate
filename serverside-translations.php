@@ -601,6 +601,76 @@ add_action ( 'template_redirect', function () {
 						return $originalTag;
 					}, $html);
 				}
+
+				// Check if also iframes 'src' are enabled to be translated
+				if (! empty ( $settings ['translate_srciframes'] )) {
+					$html = preg_replace_callback('/<iframe\b[^>]*\bsrc\s*=\s*(["\'])(.*?)\1[^>]*>/i', function ($matches) use ($altTranslations, $caseInsensitive, $matchQuotes) {
+						$originalTag = $matches[0];
+						$quote = $matches[1];
+						$srcValue = ltrim($matches[2], '/');
+						
+						if ($matchQuotes) {
+							$srcValue = str_ireplace('"', "'", $srcValue);
+						}
+						
+						$translatedSrcValue = null;
+						foreach ($altTranslations as $originalText => $translatedText) {
+							$originalText = ltrim($originalText, '/');
+							if ($caseInsensitive) {
+								if (strcasecmp(trim($originalText), $srcValue) === 0) {
+									$translatedSrcValue = $translatedText;
+									break;
+								}
+							} else {
+								if (trim($originalText) === $srcValue) {
+									$translatedSrcValue = $translatedText;
+									break;
+								}
+							}
+						}
+						
+						if ($translatedSrcValue !== null) {
+							return preg_replace('/\bsrc\s*=\s*["\'].*?["\']/i', 'src=' . $quote . $translatedSrcValue . $quote, $originalTag);
+						}
+						
+						return $originalTag;
+					}, $html);
+				}
+				
+				// Check if also videos 'src' are enabled to be translated
+				if (! empty ( $settings ['translate_srcvideos'] )) {
+					$html = preg_replace_callback('/<(video|source)\b[^>]*\bsrc\s*=\s*(["\'])(.*?)\2[^>]*>/i', function ($matches) use ($altTranslations, $caseInsensitive, $matchQuotes) {
+						$originalTag = $matches[0];
+						$quote = $matches[2];
+						$srcValue = ltrim($matches[3], '/');
+						
+						if ($matchQuotes) {
+							$srcValue = str_ireplace('"', "'", $srcValue);
+						}
+						
+						$translatedSrcValue = null;
+						foreach ($altTranslations as $originalText => $translatedText) {
+							$originalText = ltrim($originalText, '/');
+							if ($caseInsensitive) {
+								if (strcasecmp(trim($originalText), $srcValue) === 0) {
+									$translatedSrcValue = $translatedText;
+									break;
+								}
+							} else {
+								if (trim($originalText) === $srcValue) {
+									$translatedSrcValue = $translatedText;
+									break;
+								}
+							}
+						}
+						
+						if ($translatedSrcValue !== null) {
+							return preg_replace('/\bsrc\s*=\s*["\'].*?["\']/i', 'src=' . $quote . $translatedSrcValue . $quote, $originalTag);
+						}
+						
+						return $originalTag;
+					}, $html);
+				}
 			}
 
 			// Translate iframe locale parameter (e.g. Stripe payment forms)
@@ -1377,6 +1447,76 @@ add_action ( 'template_redirect', function () {
 							}
 						}
 					}
+					
+					// Check if also iframes 'src' are enabled to be translated
+					if (! empty ( $settings ['translate_srciframes'] )) {
+						$iframeNodesSrc = $xpath->query ( '//iframe[@src]' );
+						foreach ( $iframeNodesSrc as $iframeNode ) {
+							$srcValue = ltrim ( $iframeNode->getAttribute ( 'src' ), '/' );
+							
+							if ($matchQuotes) {
+								$srcValue = str_ireplace ( '"', "'", $srcValue );
+							}
+							
+							$translatedSrcValue = null;
+							foreach ( $altTranslationsArray as $originalText => $translatedText ) {
+								$originalText = normalizeText($originalText);
+								$srcValue = normalizeText($srcValue);
+								
+								$originalText = ltrim ( $originalText, '/' );
+								if ($caseInsensitive) {
+									if (strcasecmp ( trim ( $originalText ), $srcValue ) === 0) {
+										$translatedSrcValue = $translatedText;
+										break;
+									}
+								} else {
+									if (trim ( $originalText ) === $srcValue) {
+										$translatedSrcValue = $translatedText;
+										break;
+									}
+								}
+							}
+							
+							if ($translatedSrcValue !== null) {
+								$iframeNode->setAttribute ( 'src', $translatedSrcValue );
+							}
+						}
+					}
+					
+					// Check if also videos 'src' are enabled to be translated
+					if (! empty ( $settings ['translate_srcvideos'] )) {
+						$videoNodesSrc = $xpath->query ( '//video[@src] | //video//source[@src]' );
+						foreach ( $videoNodesSrc as $videoNode ) {
+							$srcValue = ltrim ( $videoNode->getAttribute ( 'src' ), '/' );
+							
+							if ($matchQuotes) {
+								$srcValue = str_ireplace ( '"', "'", $srcValue );
+							}
+							
+							$translatedSrcValue = null;
+							foreach ( $altTranslationsArray as $originalText => $translatedText ) {
+								$originalText = normalizeText($originalText);
+								$srcValue = normalizeText($srcValue);
+								
+								$originalText = ltrim ( $originalText, '/' );
+								if ($caseInsensitive) {
+									if (strcasecmp ( trim ( $originalText ), $srcValue ) === 0) {
+										$translatedSrcValue = $translatedText;
+										break;
+									}
+								} else {
+									if (trim ( $originalText ) === $srcValue) {
+										$translatedSrcValue = $translatedText;
+										break;
+									}
+								}
+							}
+							
+							if ($translatedSrcValue !== null) {
+								$videoNode->setAttribute ( 'src', $translatedSrcValue );
+							}
+						}
+					}
 				}
 
 				// Translate iframe locale parameter (e.g. Stripe payment forms)
@@ -2002,6 +2142,74 @@ add_action ( 'template_redirect', function () {
 								if (isset($imgNode->srcset)) {
 									$imgNode->srcset = $translatedSrcValue;
 								}
+							}
+						}
+					}
+
+					// Check if also iframes 'src' are enabled to be translated
+					if (! empty($settings['translate_srciframes'])) {
+						foreach ($htmlObj->find('iframe[src]') as $iframeNode) {
+							$srcValue = ltrim($iframeNode->src, '/');
+							
+							if ($matchQuotes) {
+								$srcValue = str_ireplace('"', "'", $srcValue);
+							}
+							
+							$translatedSrcValue = null;
+							foreach ($altTranslationsArray as $originalText => $translatedText) {
+								$originalText = normalizeText($originalText);
+								$srcValue = normalizeText($srcValue);
+								
+								$originalText = ltrim($originalText, '/');
+								if ($caseInsensitive) {
+									if (strcasecmp(trim($originalText), $srcValue) === 0) {
+										$translatedSrcValue = $translatedText;
+										break;
+									}
+								} else {
+									if (trim($originalText) === $srcValue) {
+										$translatedSrcValue = $translatedText;
+										break;
+									}
+								}
+							}
+							
+							if ($translatedSrcValue !== null) {
+								$iframeNode->src = $translatedSrcValue;
+							}
+						}
+					}
+					
+					// Check if also videos 'src' are enabled to be translated
+					if (! empty($settings['translate_srcvideos'])) {
+						foreach ($htmlObj->find('video[src], video source[src]') as $videoNode) {
+							$srcValue = ltrim($videoNode->src, '/');
+							
+							if ($matchQuotes) {
+								$srcValue = str_ireplace('"', "'", $srcValue);
+							}
+							
+							$translatedSrcValue = null;
+							foreach ($altTranslationsArray as $originalText => $translatedText) {
+								$originalText = normalizeText($originalText);
+								$srcValue = normalizeText($srcValue);
+								
+								$originalText = ltrim($originalText, '/');
+								if ($caseInsensitive) {
+									if (strcasecmp(trim($originalText), $srcValue) === 0) {
+										$translatedSrcValue = $translatedText;
+										break;
+									}
+								} else {
+									if (trim($originalText) === $srcValue) {
+										$translatedSrcValue = $translatedText;
+										break;
+									}
+								}
+							}
+							
+							if ($translatedSrcValue !== null) {
+								$videoNode->src = $translatedSrcValue;
 							}
 						}
 					}

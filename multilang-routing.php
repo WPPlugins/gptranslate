@@ -540,6 +540,35 @@ if (! is_admin ()) {
 		
 		// STEP 2: Per ogni lingua, cerca translated_alias nel DB
 		$table_name = $wpdb->prefix . 'gptranslate';
+		$altflags_array = get_option('gptranslate_options')['alt_flags'] ?? [];
+		$altflags_array = is_array($altflags_array) ? array_map('strtolower', $altflags_array) : [];
+		$emitted_localized_hreflangs = [];
+		$get_localized_hreflang = static function($lang) use ($altflags_array) {
+			$lang = strtolower((string) $lang);
+			if ($lang === 'en') {
+				if (in_array('usa', $altflags_array, true)) return 'en-US';
+				if (in_array('canada', $altflags_array, true)) return 'en-CA';
+				if (in_array('ireland', $altflags_array, true)) return 'en-IE';
+			} elseif ($lang === 'pt') {
+				if (in_array('brazil', $altflags_array, true)) return 'pt-BR';
+			} elseif ($lang === 'es') {
+				if (in_array('mexico', $altflags_array, true)) return 'es-MX';
+				if (in_array('argentina', $altflags_array, true)) return 'es-AR';
+				if (in_array('colombia', $altflags_array, true)) return 'es-CO';
+			} elseif ($lang === 'fr') {
+				if (in_array('quebec', $altflags_array, true)) return 'fr-CA';
+			} elseif ($lang === 'de') {
+				if (in_array('austria', $altflags_array, true)) return 'de-AT';
+			} elseif ($lang === 'zh') {
+				if (in_array('taiwan', $altflags_array, true)) return 'zh-TW';
+				if (in_array('hongkong', $altflags_array, true)) return 'zh-HK';
+			} elseif ($lang === 'zt') {
+				if (in_array('hongkong', $altflags_array, true)) return 'zh-HK';
+				if (in_array('taiwan', $altflags_array, true)) return 'zh-TW';
+			}
+
+			return null;
+		};
 		
 		foreach ($enabledLanguages as $lang) {
 			$hreflang_url = null;
@@ -635,6 +664,17 @@ if (! is_admin ()) {
 
 			// Output hreflang
 			echo '<link rel="alternate" hreflang="' . esc_attr($lang) . '" href="' . esc_url($hreflang_url) . "\" />\n";
+			
+			// If alternative flags are configured for this language, also emit the localized hreflang
+			// (e.g. es + es-MX, en + en-US) using the same translated URL.
+			$localized_hreflang = $get_localized_hreflang($lang);
+			if (!empty($localized_hreflang) && strcasecmp($localized_hreflang, $lang) !== 0) {
+				$localized_hreflang_key = strtolower($localized_hreflang);
+				if (!isset($emitted_localized_hreflangs[$localized_hreflang_key])) {
+					echo '<link rel="alternate" hreflang="' . esc_attr($localized_hreflang) . '" href="' . esc_url($hreflang_url) . "\" />\n";
+					$emitted_localized_hreflangs[$localized_hreflang_key] = true;
+				}
+			}
 			
 			// x-default = lingua originale
 			if ($lang === $original_lang) {

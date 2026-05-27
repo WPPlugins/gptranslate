@@ -251,16 +251,18 @@
 .gpw-apikey-inputrow .button{box-sizing:border-box}
 .gpw-apikey-inputrow .gpw-apikey-toggle .dashicons{font-size:18px;line-height:1}
 .gpw-provider-grid{
-	display:grid;
-	grid-template-columns:repeat(3,minmax(160px,1fr));
-	gap:10px;
+	display:flex;
+	flex-wrap:wrap;
+	gap:12px;
 	margin:8px auto 14px;
-	max-width:740px;
+	max-width:774px;
 }
 .gpw-provider-card{
 	border:1px solid #d0dbe8;
 	border-radius:10px;
 	background:#fff;
+	flex:1 1 calc(50% - 6px);
+	min-width:240px;
 	padding:12px 10px 10px;
 	display:flex;
 	flex-direction:column;
@@ -284,6 +286,10 @@
 	border-color:#2b8fe0;
 	background:#2b8fe0;
 	box-shadow:inset 0 0 0 3px #fff;
+}
+@media (max-width:600px){
+	.gpw-provider-grid{max-width:100%}
+	.gpw-provider-card{flex-basis:100%;min-width:0}
 }
 .gpw-apikey-test-result{
 	margin-top:10px;
@@ -652,7 +658,7 @@
 .gpw-switch{display:inline-flex}
 .gpw-switch label{margin:0 6px}
 
-@media (max-width:900px){.gpw-wrap{margin-left:-10px;padding:20px 10px}.gpw-card{padding:18px}.gpw-content h2{font-size:22px}.gpw-content p{font-size:13px}.gpw-content select,.gpw-content input[type=password]{min-width:0;width:100%;font-size:14px;height:40px}.gpw-actions .button{font-size:13px;padding:8px 14px}.gpw-apikey-inputrow .gpw-apikey-toggle{height:40px;min-width:40px}.gpw-switchbox-row{gap:10px}.gpw-switchbox-row .gpw-choice-card-single{flex:1 1 100%;max-width:100%}.gpw-panel[data-step="1"] .gpw-switchbox-row{flex-wrap:wrap}.gpw-lang-grid{grid-template-columns:1fr;gap:14px}.gpw-field-title{font-size:15px}.gpw-provider-grid{grid-template-columns:1fr}}
+@media (max-width:900px){#gpw_model_wrap{width:auto}.gpw-wrap{margin-left:-10px;padding:20px 10px}.gpw-card{padding:18px}.gpw-content h2{font-size:22px}.gpw-content p{font-size:13px}.gpw-content select,.gpw-content input[type=password]{min-width:0 !important;width:100%;font-size:14px;height:40px}.gpw-actions .button{font-size:13px;padding:8px 14px}.gpw-apikey-inputrow .gpw-apikey-toggle{height:40px;min-width:40px}.gpw-switchbox-row{gap:10px}.gpw-switchbox-row .gpw-choice-card-single{flex:1 1 100%;max-width:100%}.gpw-panel[data-step="1"] .gpw-switchbox-row{flex-wrap:wrap}.gpw-lang-grid{grid-template-columns:1fr;gap:14px}.gpw-field-title{font-size:15px}.gpw-provider-grid{grid-template-columns:1fr}}
 @keyframes gpwSpin{to{transform:rotate(360deg)}}
 @keyframes gpwDrift{0%{transform:translateY(0) translateX(0)}100%{transform:translateY(-6px) translateX(4px)}}
 @keyframes gpwPulse{0%,100%{opacity:.32}50%{opacity:.72}}

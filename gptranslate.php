@@ -4,7 +4,7 @@
  Plugin URI: https://gptranslate.storejextensions.org/
  Description: GPTranslate for Wordpress is the revolutionary multilanguage solution to automatically translate your Wordpress website thanks to the power of Artificial Intelligence like ChatGPT, Deepseek, Gemini,  Claude, DeepL and more. ⚠️GPTranslate FREE Mode active
  Author: JExtensions Store
- Version: 2.32
+ Version: 2.32.5
  Author URI: https://storejextensions.org
  License: GPLv2 or later
  License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -23,7 +23,7 @@ class GPTranslate {
     	return selected($current, $value, false);
     }
     
-    public static $pluginVersion = '2.32';
+    public static $pluginVersion = '2.32.5';
     
 	/**
 	 * Class constructor and settings inizializer with register_setting
@@ -34,7 +34,7 @@ class GPTranslate {
 		global $wpdb;
 		$this->table_name = $wpdb->prefix . 'gptranslate';
 
-		$this->version = '2.32';
+		$this->version = '2.32.5';
 		
 		$settings = get_option ( 'gptranslate_options', [ ] );
 
@@ -524,6 +524,8 @@ class GPTranslate {
         		'translate_altimages' => '0',
         		'css_selector_classes_translate_altimages_excluded' => '',
         		'translate_srcimages' => '0',
+        		'translate_srciframes' => '0',
+        		'translate_srcvideos' => '0',
         		'translate_iframe_locale' => '0',
         		'translate_titles' => '0',
         		'translate_values' => '0',
@@ -593,6 +595,7 @@ class GPTranslate {
         		'disable_control' => '0',
         		'custom_css' => '',
         		'disable_bootstrap_css' => '0',
+        		'main_script_integrity_check' => '1',
         		'lock_translations' => '1',
         		'incremental_enabled' => '0',
         		'incremental_show_progress_popup' => '0',
@@ -781,10 +784,20 @@ class GPTranslate {
 									<strong>DeepSeek</strong>
 									<small>DeepSeek models</small>
 								</button>
+								<button type="button" class="gpw-provider-card" data-provider="grok">
+									<span class="gpw-provider-dot"></span>
+									<strong>Grok</strong>
+									<small>xAI models</small>
+								</button>
 								<button type="button" class="gpw-provider-card" data-provider="deepl">
 									<span class="gpw-provider-dot"></span>
 									<strong>DeepL</strong>
 									<small>DeepL API</small>
+								</button>
+								<button type="button" class="gpw-provider-card" data-provider="googlecloud">
+									<span class="gpw-provider-dot"></span>
+									<strong>Google Cloud</strong>
+									<small>Cloud Translation API</small>
 								</button>
 							</div>
 							<div id="gpw_model_wrap">
@@ -810,11 +823,15 @@ class GPTranslate {
 									<option value="gemini-2.5-flash" <?php selected($currentModel, 'gemini-2.5-flash'); ?>>Gemini 2.5 Flash</option>
 									<option value="gemini-2.5-pro" <?php selected($currentModel, 'gemini-2.5-pro'); ?>>Gemini 2.5 Pro</option>
 									<option value="gemini-3-flash-preview" <?php selected($currentModel, 'gemini-3-flash-preview'); ?>>Gemini 3.1 Flash Preview</option>
-									<option value="gemini-3.1-flash-lite-preview" <?php selected($currentModel, 'gemini-3.1-flash-lite-preview'); ?>>Gemini 3.1 Flash Lite Preview</option>
+									<option value="gemini-3.1-flash-lite" <?php selected($currentModel, 'gemini-3.1-flash-lite'); ?>>Gemini 3.1 Flash Lite</option>
 									<option value="gemini-3.1-pro-preview" <?php selected($currentModel, 'gemini-3-pro-preview'); ?>>Gemini 3.1 Pro Preview</option>
 									<option value="claude-sonnet-4-5" <?php selected($currentModel, 'claude-sonnet-4-5'); ?>>Claude Sonnet 4.5</option>
+									<option value="claude-sonnet-4-6" <?php selected($currentModel, 'claude-sonnet-4-6'); ?>>Claude Sonnet 4.6</option>
 									<option value="claude-haiku-4-5" <?php selected($currentModel, 'claude-haiku-4-5'); ?>>Claude Haiku 4.5</option>
 									<option value="claude-opus-4-6" <?php selected($currentModel, 'claude-opus-4-6'); ?>>Claude Opus 4.6</option>
+									<option value="claude-opus-4-7" <?php selected($currentModel, 'claude-opus-4-7'); ?>>Claude Opus 4.7</option>
+									<option value="grok-3" <?php selected($currentModel, 'grok-3'); ?>>Grok 3</option>
+									<option value="grok-3-mini" <?php selected($currentModel, 'grok-3-mini'); ?>>Grok 3 Mini</option>
 									<option value="google-cloud-translation-api" <?php selected($currentModel, 'google-cloud-translation-api'); ?>>Google Cloud Translation API</option>
 									<option value="deepl-api" <?php selected($currentModel, 'deepl-api'); ?>>DeepL API</option>
 								</select>
@@ -1205,6 +1222,7 @@ class GPTranslate {
 						'<option value="chatgpt" ' . esc_html($this->isSelected(sanitize_key(wp_unslash($_GET['engine'] ?? '')), 'chatgpt')) . '>ChatGPT</option>' .
 						'<option value="gemini" '   . esc_html($this->isSelected(sanitize_key(wp_unslash($_GET['engine'] ?? '')), 'gemini'))     . '>Gemini</option>' .
 						'<option value="deepseek" ' . esc_html($this->isSelected(sanitize_key(wp_unslash($_GET['engine'] ?? '')), 'deepseek'))   . '>DeepSeek</option>' .
+						'<option value="grok" ' . esc_html($this->isSelected(sanitize_key(wp_unslash($_GET['engine'] ?? '')), 'grok'))   . '>Grok</option>' .
 						'<option value="googlecloud" ' . esc_html($this->isSelected(sanitize_key(wp_unslash($_GET['engine'] ?? '')), 'googlecloud'))   . '>Google Cloud</option>' .
 						'<option value="claude" '      . esc_html($this->isSelected(sanitize_key(wp_unslash($_GET['engine'] ?? '')), 'claude'))       . '>Claude</option>' .
 						'<option value="deepl" '       . esc_html($this->isSelected(sanitize_key(wp_unslash($_GET['engine'] ?? '')), 'deepl'))        . '>DeepL</option>' .
@@ -1967,6 +1985,12 @@ class GPTranslate {
 		if(!isset ( $settings ['translate_srcimages'] )) {
 			$settings ['translate_srcimages'] = 0;
 		}
+		if(!isset ( $settings ['translate_srciframes'] )) {
+			$settings ['translate_srciframes'] = 0;
+		}
+		if(!isset ( $settings ['translate_srcvideos'] )) {
+			$settings ['translate_srcvideos'] = 0;
+		}
 		if(!isset ( $settings ['css_selector_realtime_translations_retrigger'] )) {
 			$settings ['css_selector_realtime_translations_retrigger'] = '';
 		}
@@ -2040,6 +2064,8 @@ class GPTranslate {
 					     var gptTranslateAltImages = ' . (int)$settings['translate_altimages'] . ';
 					     var chatgptClassesAltimagesExcluded = "' . esc_js(str_ireplace('"', '', $settings['css_selector_classes_translate_altimages_excluded'])) . '";
 						 var gptTranslateSrcImages = ' . (int)$settings['translate_srcimages'] . ';
+						 var gptTranslateSrcIframes = ' . (int)$settings['translate_srciframes'] . ';
+						 var gptTranslateSrcVideos = ' . (int)$settings['translate_srcvideos'] . ';
 						 var gptTranslateIframeLocale = ' . (int)$settings['translate_iframe_locale'] . ';
 					     var gptTranslateTitles = ' . (int)$settings['translate_titles'] . ';
 					     var gptTranslateValues = ' . (int)$settings['translate_values'] . ';
@@ -2204,8 +2230,30 @@ class GPTranslate {
 		}
 		
 		wp_enqueue_script('gptranslate-jsonrepair', plugin_dir_url(__FILE__) . 'assets/js/jsonrepair/index.js', [], $this->version, true);
-		wp_enqueue_script('gptranslate-main', plugin_dir_url(__FILE__) . 'assets/js/gptranslate.js', [], $this->version, true);
-        
+		$gptranslateMainScriptMode = 1;
+		if (isset($settings['main_script_integrity_check'])) {
+			$gptranslateMainScriptMode = (int) $settings['main_script_integrity_check'];
+		}
+		$gptranslateMainScriptLocalFile = plugin_dir_path(__FILE__) . 'assets/js/gptranslate.js';
+		$gptranslateMainScriptUrl = plugin_dir_url(__FILE__) . 'assets/js/gptranslate.js';
+		$gptranslateMainScriptRemoteUrl = 'https://storejextensions.org/cdn/gptranslate/wordpress/gptranslate.js';
+		$gptranslateMainScriptEmpty = file_exists($gptranslateMainScriptLocalFile) && (int) @filesize($gptranslateMainScriptLocalFile) === 0;
+		if ($gptranslateMainScriptEmpty && $gptranslateMainScriptMode == 1) {
+			$response = wp_remote_get($gptranslateMainScriptRemoteUrl, [
+					'timeout' => 8,
+					'redirection' => 2,
+			]);
+			if (!is_wp_error($response) && (int) wp_remote_retrieve_response_code($response) === 200) {
+				$body = wp_remote_retrieve_body($response);
+				if (is_string($body) && strlen($body) > 1024 && is_writable(dirname($gptranslateMainScriptLocalFile))) {
+					file_put_contents($gptranslateMainScriptLocalFile, $body, LOCK_EX);
+				}
+			}
+		} elseif ($gptranslateMainScriptEmpty && $gptranslateMainScriptMode == 2) {
+			$gptranslateMainScriptUrl = $gptranslateMainScriptRemoteUrl;
+		}
+		wp_enqueue_script('gptranslate-main', $gptranslateMainScriptUrl, [], $this->version, true);
+
         // Enqueue Bootstrap component
         if(!$settings['disable_bootstrap_css']) {
         	wp_enqueue_script('gptranslate-bstoast', plugin_dir_url(__FILE__) . 'assets/js/toast.min.js', [], $this->version, true);
@@ -2268,7 +2316,7 @@ class GPTranslate {
         }
         
         // Registra un handle CSS vuoto se necessario
-        wp_register_style('gptranslate-dynamic-css', false, [], $this->version);
+		wp_register_style('gptranslate-dynamic-css', false, [], $this->version);
         wp_enqueue_style('gptranslate-dynamic-css');
         
         // Prepara lo stile dinamico
@@ -2794,9 +2842,9 @@ add_action('wp_ajax_gptranslate_test_apikey', function () {
 	$body    = '';
 
 	try {
-		if (strpos($model, 'gpt-') === 0) {
-			// OpenAI / ChatGPT
-			$url = 'https://api.openai.com/v1/chat/completions';
+		if (strpos($model, 'gpt-') === 0 || strpos($model, 'grok-') === 0) {
+			// OpenAI / ChatGPT / Grok
+			$url = (strpos($model, 'grok-') === 0) ? 'https://api.x.ai/v1/chat/completions' : 'https://api.openai.com/v1/chat/completions';
 			$headers['Authorization'] = 'Bearer ' . $apiKey;
 			$useNewTokenParam = (strpos($model, 'gpt-4.1') === 0 || strpos($model, 'gpt-5') === 0);
 			$tokenParam = $useNewTokenParam ? 'max_completion_tokens' : 'max_tokens';
