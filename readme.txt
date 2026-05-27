@@ -3,7 +3,7 @@
 Tags: translate, multilingual, translation, language, localization
 Tested up to: 7.0
 Requires PHP: 7.2
-Stable tag: 2.32.5
+Stable tag: 2.32.6
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -280,6 +280,10 @@ No. The plugin does not stop working and your existing translations remain store
 
 
 == Changelog ==
+
+= 2.32.6 =
+- Update to Gemini models
+- Update to CDN service for flags
 
 = 2.32.5 =
 - Added Grok (xAI) support across settings, wizard, runtime translation flow, and API key testing
