@@ -4,7 +4,7 @@
  Plugin URI: https://gptranslate.storejextensions.org/
  Description: GPTranslate for Wordpress is the revolutionary multilanguage solution to automatically translate your Wordpress website thanks to the power of Artificial Intelligence like ChatGPT, Deepseek, Gemini,  Claude, DeepL and more. ⚠️GPTranslate FREE Mode active
  Author: JExtensions Store
- Version: 2.32.6
+ Version: 2.32.7
  Author URI: https://storejextensions.org
  License: GPLv2 or later
  License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -23,7 +23,7 @@ class GPTranslate {
     	return selected($current, $value, false);
     }
     
-    public static $pluginVersion = '2.32.6';
+    public static $pluginVersion = '2.32.7';
     
 	/**
 	 * Class constructor and settings inizializer with register_setting
@@ -34,7 +34,7 @@ class GPTranslate {
 		global $wpdb;
 		$this->table_name = $wpdb->prefix . 'gptranslate';
 
-		$this->version = '2.32.6';
+		$this->version = '2.32.7';
 		
 		$settings = get_option ( 'gptranslate_options', [ ] );
 
@@ -584,6 +584,7 @@ class GPTranslate {
         		'float_switcher_open_direction' => 'top',
         		'flag_style' => '2d',
         		'flag_loading' => 'local',
+        		'hide_flags' => '0',
         		'show_language_titles' => '1',
         		'enable_dropdown' => '1',
         		'enable_modal' => '0',
@@ -830,6 +831,7 @@ class GPTranslate {
 									<option value="claude-haiku-4-5" <?php selected($currentModel, 'claude-haiku-4-5'); ?>>Claude Haiku 4.5</option>
 									<option value="claude-opus-4-6" <?php selected($currentModel, 'claude-opus-4-6'); ?>>Claude Opus 4.6</option>
 									<option value="claude-opus-4-7" <?php selected($currentModel, 'claude-opus-4-7'); ?>>Claude Opus 4.7</option>
+									<option value="claude-opus-4-8" <?php selected($currentModel, 'claude-opus-4-8'); ?>>Claude Opus 4.8</option>
 									<option value="grok-3" <?php selected($currentModel, 'grok-3'); ?>>Grok 3</option>
 									<option value="grok-3-mini" <?php selected($currentModel, 'grok-3-mini'); ?>>Grok 3 Mini</option>
 									<option value="google-cloud-translation-api" <?php selected($currentModel, 'google-cloud-translation-api'); ?>>Google Cloud Translation API</option>
@@ -2143,6 +2145,7 @@ class GPTranslate {
 				  "flags_location": "' . esc_js($flagsPath) . '",
 				  "flag_loading": "' . $settings['flag_loading'] . '",
 				  "flag_style": "' . $settings['flag_style'] . '",
+				  "hide_flags": ' . (int)($settings['hide_flags'] ?? 0) . ',
 				  "widget_max_height": ' . (int)$settings['widget_max_height'] . ',
 				  "incremental_enabled": ' . (int)($settings['incremental_enabled'] ?? 0) . ',
 				  "incremental_show_progress_popup": ' . (int)($settings['incremental_show_progress_popup'] ?? 0) . ',
@@ -2327,6 +2330,10 @@ class GPTranslate {
 
         if (!empty($settings['disable_toast_popups']) && $settings['disable_toast_popups'] == 1) {
         	$dynamic_css .= '.progress.progress-gptranslate,.progress.progress-gptranslate-reading{ display: none !important; }';
+        }
+
+        if (!empty($settings['hide_flags']) && $settings['hide_flags'] == 1) {
+        	$dynamic_css .= '.gptranslate-flag{display:none!important}';
         }
         
         // Opacity del background widget (solo se diverso da 1.0)
@@ -3665,7 +3672,13 @@ function gptranslate_public_permission( WP_REST_Request $request ) {
 			return new WP_Error( 'rest_forbidden_nonce', 'Invalid or expired security token (nonce).', [ 'status' => 403 ] );
 		}
 	}
-
+	
+	// 3) Admin-only tasks: require manage_options capability
+	$adminTasks = array( 'syncTranslation' );
+	if ( in_array( $task, $adminTasks, true ) && ! current_user_can( 'manage_options' ) ) {
+		return new WP_Error( 'rest_forbidden_admin', 'Admin access required.', [ 'status' => 403 ] );
+	}
+	
 	return true;
 }
 
@@ -3933,7 +3946,8 @@ function gpt_handle_request( WP_REST_Request $request ) {
 		$original          = wp_unslash( $params['original'] ?? '' );
 		$translated        = wp_unslash( $params['translated'] ?? '' );
 		$languageTranslated = sanitize_text_field( $params['language_translated'] ?? '' );
-		$translationType   = sanitize_text_field( $params['translation_type'] ?? 'translations' ); // default to 'translations'
+		$requestedType     = sanitize_text_field( $params['translation_type'] ?? 'translations' );
+		$translationType   = in_array( $requestedType, array( 'translations', 'alt_translations' ), true ) ? $requestedType : 'translations';
 		
 		// Recupera tutti i record nella lingua target
 		$rows = $wpdb->get_results( $wpdb->prepare( // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching

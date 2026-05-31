@@ -3,7 +3,7 @@
 Tags: translate, multilingual, translation, language, localization
 Tested up to: 7.0
 Requires PHP: 7.2
-Stable tag: 2.32.6
+Stable tag: 2.32.7
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -24,7 +24,7 @@ It goes beyond basic language translation, offering full localization by automat
 
 GPTranslate is not just a translation plugin — it’s your **AI Translation Agent**.
 
-Thanks to its revolutionary **AI Agent Crawler™**, GPTranslate acts like an autonomous assistant that intelligently scans, analyzes, and translates your entire WordPress website into every enabled language.  
+Thanks to its revolutionary **AI Agent Crawler™**, GPTranslate works like an autonomous assistant that intelligently scans, analyzes, and translates your entire WordPress website into every enabled language.  
 
 == More than just translate ==
 
@@ -280,6 +280,10 @@ No. The plugin does not stop working and your existing translations remain store
 
 
 == Changelog ==
+
+= 2.32.7 =
+- Added new option to hide flags for compliance with certain regulations and accessibility guidelines
+- Security: hardened syncTranslation to avoid potential vulnerabilities
 
 = 2.32.6 =
 - Update to Gemini models
