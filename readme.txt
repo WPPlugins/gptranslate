@@ -3,7 +3,7 @@
 Tags: translate, multilingual, translation, language, localization
 Tested up to: 7.0
 Requires PHP: 7.2
-Stable tag: 2.32.7
+Stable tag: 2.32.8
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -20,7 +20,7 @@ No configuration required: install, choose your languages and your site becomes 
 
 GPTranslate is an innovative multilingual and language localization solution that redefines website translation, truly making the entire translation process incredibly smooth.
 
-It goes beyond basic language translation, offering full localization by automatically adapting your site to different languages and regions.
+It goes beyond basic language translation offering full localization by automatically adapting your site to different languages and regions.
 
 GPTranslate is not just a translation plugin — it’s your **AI Translation Agent**.
 
@@ -28,7 +28,7 @@ Thanks to its revolutionary **AI Agent Crawler™**, GPTranslate works like an a
 
 == More than just translate ==
 
-It doesn’t simply translate — it **operates intelligently**: crawling every page, detecting all visible and hidden text, metadata, and attributes, and performing translations using the latest AI models like ChatGPT 5, Gemini, DeepSeek, Claude, Grok, DeepL, Google Cloud Translation, and Google AI.
+It doesn’t simply translate, it **operates intelligently** crawling every page, detecting all visible and hidden text, metadata, and attributes, and performing translations using the latest AI models like ChatGPT 5, Gemini, DeepSeek, Claude, Grok, DeepL, Google Cloud Translation, and Google AI.
 
 👉 Looking for a multilingual localization solution? GPTranslate offers modern AI models (ChatGPT, Gemini, DeepSeek, Claude, Grok, DeepL) for higher quality translations and includes a fully automated AI crawler that other plugins do not offer.
 
@@ -278,8 +278,12 @@ No. The plugin does not stop working and your existing translations remain store
 7. AI Agent Crawler
 8. Pricing comparison with other translation plugins
 
-
 == Changelog ==
+
+= 2.32.8 =
+* New: Added support for Claude Opus 4.8 AI model
+* New: Introduced native auto-update system for GPTranslate PRO — 1-click updates directly from the WordPress plugin dashboard with license validation via storejextensions.org
+* Improved: Crawler system refactored and optimized for significantly reduced server load on the lightweight AJAX endpoint
 
 = 2.32.7 =
 - Added new option to hide flags for compliance with certain regulations and accessibility guidelines

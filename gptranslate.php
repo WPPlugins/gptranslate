@@ -4,7 +4,7 @@
  Plugin URI: https://gptranslate.storejextensions.org/
  Description: GPTranslate for Wordpress is the revolutionary multilanguage solution to automatically translate your Wordpress website thanks to the power of Artificial Intelligence like ChatGPT, Deepseek, Gemini,  Claude, DeepL and more. ⚠️GPTranslate FREE Mode active
  Author: JExtensions Store
- Version: 2.32.7
+ Version: 2.32.8
  Author URI: https://storejextensions.org
  License: GPLv2 or later
  License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -23,10 +23,10 @@ class GPTranslate {
     	return selected($current, $value, false);
     }
     
-    public static $pluginVersion = '2.32.7';
+    public static $pluginVersion = '2.32.8';
     
 	/**
-	 * Class constructor and settings inizializer with register_setting
+	 * Class constructor and settings inizializer with register_setting it's the main entry point
 	 *
 	 * @access public
 	 */
@@ -34,7 +34,7 @@ class GPTranslate {
 		global $wpdb;
 		$this->table_name = $wpdb->prefix . 'gptranslate';
 
-		$this->version = '2.32.7';
+		$this->version = '2.32.8';
 		
 		$settings = get_option ( 'gptranslate_options', [ ] );
 
@@ -288,56 +288,6 @@ class GPTranslate {
 				exit;
 			}
 
-			// Check for plugin update
-			function check_for_gptranslate_update($currentVersion) {
-				// Start the session if not already started
-				if (session_status() === PHP_SESSION_NONE) {
-					session_start();
-				}
-				
-				// Reset session vars after update
-				if (isset($_SESSION['gptranslate_update_version']) && version_compare($currentVersion, $_SESSION['gptranslate_update_version'], '>=')) {
-					unset($_SESSION['gptranslate_update_version']);
-					unset($_SESSION['gptranslate_update_checked']);
-				}
-
-				// Check if the update check has been done in this session
-				if (!isset($_SESSION['gptranslate_update_checked']) || $_SESSION['gptranslate_update_checked'] !== true) {
-					
-					// Perform the remote XML check
-					$remote_url = 'https://storejextensions.org/updates/gptranslatewp_updater.xml';
-					$response = wp_remote_get($remote_url);
-					
-					if (!is_wp_error($response)) {
-						$body = wp_remote_retrieve_body($response);
-						if (!empty($body)) {
-							$xml = simplexml_load_string($body);
-							if ($xml && !empty($xml->update->version)) {
-								$updateversion = (string)$xml->update->version;
-								if (version_compare($updateversion, $currentVersion, '>')) {
-									// Store the update info in session (version, and flag that update is available)
-									$_SESSION['gptranslate_update_version'] = $updateversion;
-								}
-								$_SESSION['gptranslate_update_checked'] = true;
-							}
-						}
-					}
-				}
-				
-				// If update is available, show the notice
-				$gpt_update_version = (isset($_SESSION['gptranslate_update_version']) && sanitize_text_field($_SESSION['gptranslate_update_version']))
-					? sanitize_text_field($_SESSION['gptranslate_update_version'])
-					: '';
-				session_write_close();
-				if ($gpt_update_version) {
-					add_action('admin_notices', function () use ($gpt_update_version) {
-						echo '<div class="notice notice-warning is-dismissible">';
-						echo '<p>An update for <strong><a href="https://storejextensions.org/extensions/gptranslate.html" target="_blank">GPTranslate</a></strong> is available. The new version <strong>' . esc_html($gpt_update_version) . '</strong> can be downloaded from your reserved area if you have a valid subscription and license for the full version.</p>';
-						echo '</div>';
-					});
-				}
-			}
-			//check_for_gptranslate_update($this->version);
 		} );
 		
 		// Post admin notices after actions
@@ -3609,24 +3559,6 @@ add_filter('plugin_action_links_' . plugin_basename(__FILE__), function ($links)
 	
 	return $links;
 });
-
-/*
-// Remove any WP update for the free version over the paid full one
-add_filter('auto_update_plugin', function($update, $item) {
-	if (isset($item->slug) && $item->slug === 'gptranslate') {
-		return false;
-	}
-	return $update;
-}, 10, 2);
-	
-	
-add_filter('site_transient_update_plugins', function($transient) {
-	if (isset($transient->response['gptranslate/gptranslate.php'])) {
-		unset($transient->response['gptranslate/gptranslate.php']);
-	}
-	return $transient;
-});
-*/
 
 /**
  * Get (or lazily create) the cryptographically random API secret.
