@@ -3,7 +3,7 @@
 Tags: translate, multilingual, translation, language, localization
 Tested up to: 7.0
 Requires PHP: 7.2
-Stable tag: 2.33
+Stable tag: 2.33.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -280,7 +280,7 @@ No. The plugin does not stop working and your existing translations remain store
 
 == Changelog ==
 
-= 2.33 =
+= 2.33.1 =
 * Fixed: Translations were not applied to text immediately following an excluded word when starting with an apostrophe or punctuation (e.g. "'s own sites catalog") — fixed both client-side and server-side
 
 = 2.32.8 =
