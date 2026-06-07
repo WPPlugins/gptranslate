@@ -513,11 +513,11 @@ add_action ( 'template_redirect', function () {
 								$prevSegment = $segment;
 								if ($wrapExcludedWords) {
 									// Use word boundaries to avoid sub-replacing inside already translated words
-									$pattern = '/(?<!\w)' . preg_quote(trim($originalText), '/') . '(?!\w)/' . ($caseInsensitive ? 'ui' : 'u');
+									$pattern = '/' . (preg_match('/^\w/u', trim($originalText)) ? '(?<!\w)' : '') . preg_quote(trim($originalText), '/') . '(?!\w)/' . ($caseInsensitive ? 'ui' : 'u');
 									$segment = preg_replace($pattern, $translatedText, $segment);
 								} else {
 									// Use word boundaries to avoid sub-replacing inside already translated words
-									$pattern = '/(?<!\w)' . preg_quote(trim($originalText), '/') . '(?!\w)/' . ($caseInsensitive ? 'ui' : 'u');
+									$pattern = '/' . (preg_match('/^\w/u', trim($originalText)) ? '(?<!\w)' : '') . preg_quote(trim($originalText), '/') . '(?!\w)/' . ($caseInsensitive ? 'ui' : 'u');
 									$segment = preg_replace($pattern, $translatedText, $segment);
 									if ($segment !== $prevSegment) {
 										break;
@@ -1211,11 +1211,11 @@ add_action ( 'template_redirect', function () {
 							$prevTextContent = $textContent; // Save the current state
 							if ($wrapExcludedWords) {
 								// Use word boundaries to avoid sub-replacing inside already translated words
-								$pattern = '/(?<!\w)' . preg_quote(trim($originalText), '/') . '(?!\w)/' . ($caseInsensitive ? 'ui' : 'u');
+								$pattern = '/' . (preg_match('/^\w/u', trim($originalText)) ? '(?<!\w)' : '') . preg_quote(trim($originalText), '/') . '(?!\w)/' . ($caseInsensitive ? 'ui' : 'u');
 								$textContent = preg_replace($pattern, $translatedText, $textContent);
 							} else {
 								// Use word boundaries to avoid sub-replacing inside already translated words
-								$pattern = '/(?<!\w)' . preg_quote(trim($originalText), '/') . '(?!\w)/' . ($caseInsensitive ? 'ui' : 'u');
+								$pattern = '/' . (preg_match('/^\w/u', trim($originalText)) ? '(?<!\w)' : '') . preg_quote(trim($originalText), '/') . '(?!\w)/' . ($caseInsensitive ? 'ui' : 'u');
 								$textContent = preg_replace($pattern, $translatedText, $textContent);
 								if ($textContent !== $prevTextContent) {
 									break;
@@ -1778,7 +1778,7 @@ add_action ( 'template_redirect', function () {
 
 								if ($caseInsensitive) {
 									$text = preg_replace_callback(
-											'/(?<!\w)' . preg_quote(trim($originalText), '/') . '(?!\w)/ui',
+											'/' . (preg_match('/^\w/u', trim($originalText)) ? '(?<!\w)' : '') . preg_quote(trim($originalText), '/') . '(?!\w)/ui',
 											function ($matches) use ($translatedText, &$processedParts) {
 												if (in_array($matches[0], $processedParts, true)) {
 													return $matches[0];
@@ -1790,7 +1790,7 @@ add_action ( 'template_redirect', function () {
 											);
 								} else {
 									$text = preg_replace_callback(
-											'/(?<!\w)' . preg_quote(trim($originalText), '/') . '(?!\w)/',
+											'/' . (preg_match('/^\w/u', trim($originalText)) ? '(?<!\w)' : '') . preg_quote(trim($originalText), '/') . '(?!\w)/',
 											function ($matches) use ($translatedText, &$processedParts) {
 												if (in_array($matches[0], $processedParts, true)) {
 													return $matches[0];
