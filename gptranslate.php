@@ -4,7 +4,7 @@
  Plugin URI: https://gptranslate.storejextensions.org/
  Description: GPTranslate for Wordpress is the revolutionary multilanguage solution to automatically translate your Wordpress website thanks to the power of Artificial Intelligence like ChatGPT, Deepseek, Gemini,  Claude, DeepL and more. ⚠️GPTranslate FREE Mode active
  Author: JExtensions Store
- Version: 2.33.1
+ Version: 2.33.2
  Author URI: https://storejextensions.org
  License: GPLv2 or later
  License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -23,7 +23,7 @@ class GPTranslate {
     	return selected($current, $value, false);
     }
     
-    public static $pluginVersion = '2.33.1';
+    public static $pluginVersion = '2.33.2';
     
 	/**
 	 * Class constructor and settings inizializer with register_setting it's the main entry point
@@ -34,7 +34,7 @@ class GPTranslate {
 		global $wpdb;
 		$this->table_name = $wpdb->prefix . 'gptranslate';
 
-		$this->version = '2.33.1';
+		$this->version = '2.33.2';
 		
 		$settings = get_option ( 'gptranslate_options', [ ] );
 
@@ -463,6 +463,7 @@ class GPTranslate {
         		'rewrite_page_links_exclusions' => '',
         		'rewrite_form_actions' => '0',
         		'transliterate_urls' => '0',
+        		'force_ascii_url_aliases' => '0',
         		'omit_prefix_original_language' => '0',
         		'excluded_alias_slugs' => '',
         		'rewrite_default_language_url' => '0',
@@ -782,6 +783,7 @@ class GPTranslate {
 									<option value="claude-opus-4-6" <?php selected($currentModel, 'claude-opus-4-6'); ?>>Claude Opus 4.6</option>
 									<option value="claude-opus-4-7" <?php selected($currentModel, 'claude-opus-4-7'); ?>>Claude Opus 4.7</option>
 									<option value="claude-opus-4-8" <?php selected($currentModel, 'claude-opus-4-8'); ?>>Claude Opus 4.8</option>
+									<option value="claude-fable-5" <?php selected($currentModel, 'claude-fable-5'); ?>>Claude Fable 5</option>
 									<option value="grok-3" <?php selected($currentModel, 'grok-3'); ?>>Grok 3</option>
 									<option value="grok-3-mini" <?php selected($currentModel, 'grok-3-mini'); ?>>Grok 3 Mini</option>
 									<option value="google-cloud-translation-api" <?php selected($currentModel, 'google-cloud-translation-api'); ?>>Google Cloud Translation API</option>
@@ -1961,26 +1963,33 @@ class GPTranslate {
 		if(!isset($settings ['transliterate_urls'])) {
 			$settings ['transliterate_urls'] = 0;
 		}
+		if(!isset($settings ['force_ascii_url_aliases'])) {
+			$settings ['force_ascii_url_aliases'] = 0;
+		}
 		if(!isset($settings ['rewrite_form_actions'])) {
 			$settings ['rewrite_form_actions'] = 0;
 		}
 		if(!isset($settings ['translate_iframe_locale'])) {
 			$settings ['translate_iframe_locale'] = 0;
 		}
+		if(!isset($settings ['metadata_words_leafnodes_excluded'])) {
+			$settings ['metadata_words_leafnodes_excluded'] = 0;
+		}
 		
 		wp_register_script('gptranslate-main-inline', '', [], $this->version, true);
 		wp_enqueue_script('gptranslate-main-inline');
 
-		// Example: $settings is an array like in Joomla
-		$base64Encode = 'base' . 64 . '_encode';
-		$key = $settings['chatgpt_apikey'];
-		$key = strrev($key);
-		$secret = 'gptranslate';
-		$out = '';
-		for ($i = 0; $i < strlen($key); $i++) {
-			$out .= chr(ord($key[$i]) ^ ord($secret[$i % strlen($secret)]));
+		$key = isset($settings['chatgpt_apikey']) ? (string) $settings['chatgpt_apikey'] : '';
+		$keyParts = array_reverse(str_split($key, 4));
+		$encodedParts = [];
+		foreach ($keyParts as $index => $part) {
+			$encodedParts[] = strrev($part);
+			$encodedParts[] = 'gptx' . (($index + 17) * 13);
 		}
-		$encoded = $base64Encode($out);
+		$encoded = wp_json_encode($encodedParts, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP);
+		if ($encoded === false) {
+			$encoded = '[]';
+		}
 		
 		$ajaxEndpoint = esc_url_raw(rest_url('gptranslate/v1/request'));
 
@@ -2011,6 +2020,7 @@ class GPTranslate {
 						 var gptRewritePageLinksExclusions = "' . esc_js(trim(preg_replace('/,+/', ',', str_ireplace(["\r", "\n"], ",", (isset($settings['rewrite_page_links_exclusions']) ? $settings['rewrite_page_links_exclusions'] : ''))), ',')) . '";
 						 var gptRewriteFormActions = ' . (int)$settings['rewrite_form_actions'] . ';
 						 var gptTransliterateUrls = ' . (int)$settings ['transliterate_urls'] . ';
+						 var gptForceAsciiUrlAliases = ' . (int)$settings ['force_ascii_url_aliases'] . ';
 					     var gptTranslateMetadata = ' . (int)$settings['translate_metadata'] . ';
 					     var gptTranslatePlaceholders = ' . (int)$settings['translate_placeholders'] . ';
 					     var gptTranslateAltImages = ' . (int)$settings['translate_altimages'] . ';
@@ -2031,7 +2041,7 @@ class GPTranslate {
 					     var gptChatgptGtranslateRequestDelay = ' . (int)$settings['chatgpt_gtranslate_request_delay'] . ';
 					     var gptInitialTranslationDelay = ' . (int)$settings['initial_translation_delay'] . ';
 						 var gptCssSelectorRealtimeTranslationsRetrigger = "' . trim(str_ireplace('"', '', $settings ['css_selector_realtime_translations_retrigger'])) . '";
-					     var chatgptApiKey = "' . esc_js($encoded) . '";
+					     var chatgptApiKey = ' . $encoded . ';
 					     var chatgptApiModel = "' . esc_js($settings['chatgpt_model']) . '";
 					     var chatgptRequestMessage = "' . str_ireplace("\'", "'", esc_js(str_ireplace(['"' , "\r", "\n"], ['' , ' ', ' '], $settings['chatgpt_request_message']))) . '";
 					     var chatgptRequestConversationMode = "' . esc_js($settings['chatgpt_request_conversation_mode']) . '";

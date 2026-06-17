@@ -3,7 +3,7 @@
 Tags: translate, multilingual, translation, language, localization
 Tested up to: 7.0
 Requires PHP: 7.2
-Stable tag: 2.33.1
+Stable tag: 2.33.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -18,7 +18,7 @@ No configuration required: install, choose your languages and your site becomes 
 
 == Innovative multilingual and language localization ==
 
-GPTranslate is an innovative multilingual and language localization solution that redefines website translation, truly making the entire translation process incredibly smooth.
+GPTranslate is an innovative multilingual and language localization solution that redefines website translation truly making the entire translation process incredibly smooth.
 
 It goes beyond basic language translation, offering full localization by automatically adapting your site to different languages and regions.
 
@@ -28,7 +28,7 @@ Thanks to its revolutionary **AI Agent Crawler™**, GPTranslate works like an a
 
 == More than just translate ==
 
-It doesn’t simply translate, it **operates intelligently** crawling every page, detecting all visible and hidden text, metadata, and attributes, and performing translations using the latest AI models like ChatGPT 5, Gemini, DeepSeek, Claude, Grok, DeepL, Google Cloud Translation, and Google AI.
+It doesn’t simply translate, it **operates intelligently** crawling every page, detecting all visible and hidden text, metadata, and attributes, and performing translations using the latest AI models like ChatGPT 5, Gemini, DeepSeek, Claude Fable, Grok, DeepL, Google Cloud Translation, and Google AI.
 
 👉 Looking for a multilingual localization solution? GPTranslate offers modern AI models (ChatGPT, Gemini, DeepSeek, Claude, Grok, DeepL) for higher quality translations and includes a fully automated AI crawler that other plugins do not offer.
 
@@ -279,6 +279,11 @@ No. The plugin does not stop working and your existing translations remain store
 8. Pricing comparison with other translation plugins
 
 == Changelog ==
+
+= 2.33.2 =
+* Increased security for api key hash storage and validation
+* New interface for the crawler with improved usability and layout
+* Integration with the new and most advanced Claude Fable 5 model for higher quality translations
 
 = 2.33.1 =
 * Fixed: Translations were not applied to text immediately following an excluded word when starting with an apostrophe or punctuation (e.g. "'s own sites catalog") — fixed both client-side and server-side

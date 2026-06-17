@@ -114,7 +114,8 @@
 	border-radius: 2px;
 }
 
-#crawler_status.running {
+/* .running animation moved to LED pulse in .gpt-status-running */
+#gpt_autocrawl_wrapper #crawler_status.running {
 	animation: textani .9s infinite linear;
 }
 
@@ -319,12 +320,11 @@ span.label-with-badge.bg-success span.badge {
 	color: #2f7d32;
 }
 
-#crawler_status {
+/* #crawler_status is now rendered inside .gpt-crawler-status-value — legacy rule kept for autoCrawl panel */
+#gpt_autocrawl_wrapper #crawler_status {
     margin: 2px 0 2px 5px;
-    font-size: 14px;
-    padding: 3px 6px;
-    line-height: 14px;
-    margin-inline-end: 0;
+    font-size: 12px;
+    color: #2271b1;
 }
 
 #crawler_dialog div.card-header {
@@ -451,12 +451,210 @@ div.flexbox-container-analysis {
 }
 
 #crawler_dialog.card div.card-footer {
-	padding: 10px 15px;
+	padding: 0;
     background-color: #f5f5f5;
     border-top: 1px solid #dddddd;
     border-bottom-right-radius: 5px;
     border-bottom-left-radius: 5px;
     overflow: hidden;
+}
+
+/* ── Modern STATUS / PROGRESS panel (light theme) ── */
+.gpt-status-panel {
+    background: #fff;
+    border-top: 1px solid #dde3ea;
+    color: #3c4450;
+    padding: 10px 16px 8px;
+    font-size: 12px;
+}
+
+.gpt-status-row,
+.gpt-progress-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 7px;
+}
+
+.gpt-progress-row {
+    margin-bottom: 5px;
+}
+
+.gpt-status-label {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.07em;
+    color: #7a8799;
+    min-width: 100px;
+    text-transform: uppercase;
+}
+
+/* Status badge pill */
+.gpt-status-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 3px 12px 3px 8px;
+    border-radius: 20px;
+    font-size: 12px;
+    font-weight: 600;
+    transition: background 0.3s, color 0.3s;
+}
+
+.gpt-status-led {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    flex-shrink: 0;
+    display: inline-block;
+}
+
+/* States */
+.gpt-status-idle {
+    background: #e4e8ed;
+    color: #7a8799;
+}
+.gpt-status-idle .gpt-status-led {
+    background: #aab4bf;
+    box-shadow: none;
+}
+
+.gpt-status-running {
+    background: #d4edda;
+    color: #1a6b35;
+}
+.gpt-status-running .gpt-status-led {
+    background: #22c55e;
+    box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.6);
+    animation: gpt-led-pulse 1.4s ease-in-out infinite;
+}
+
+.gpt-status-completed {
+    background: #d4edda;
+    color: #1a6b35;
+}
+.gpt-status-completed .gpt-status-led {
+    background: #22c55e;
+    box-shadow: none;
+}
+
+.gpt-status-stopped {
+    background: #fde8e8;
+    color: #b91c1c;
+}
+.gpt-status-stopped .gpt-status-led {
+    background: #ef4444;
+    box-shadow: none;
+}
+
+@keyframes gpt-led-pulse {
+    0%   { box-shadow: 0 0 0 0   rgba(34,197,94,0.6); }
+    50%  { box-shadow: 0 0 0 6px rgba(34,197,94,0);   }
+    100% { box-shadow: 0 0 0 0   rgba(34,197,94,0);   }
+}
+
+/* Progress track */
+.gpt-progress-track {
+    flex: 1;
+    height: 6px;
+    background: #d0d8e4;
+    border-radius: 4px;
+    overflow: hidden;
+}
+
+.gpt-progress-bar {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #c25c00, #e8843a);
+    border-radius: 4px;
+    transition: width 0.4s ease;
+}
+
+.gpt-progress-bar.gpt-progress-complete {
+    background: linear-gradient(90deg, #16a34a, #22c55e);
+}
+
+/* Indeterminate shimmer */
+.gpt-progress-bar.gpt-progress-indeterminate {
+    width: 100% !important;
+    background: linear-gradient(90deg, #f5c07a 0%, #fff3e0 40%, #f5c07a 60%, #fdd9a0 100%);
+    background-size: 200% 100%;
+    animation: gpt-progress-shimmer 1.8s ease-in-out infinite;
+    opacity: 0.85;
+}
+
+@keyframes gpt-progress-shimmer {
+    0%   { background-position: 100% 0; }
+    100% { background-position: -100% 0; }
+}
+
+.gpt-progress-text {
+    font-size: 11px;
+    color: #7a8799;
+    min-width: 48px;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Pages crawled row */
+.gpt-pages-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 5px;
+}
+
+.gpt-pages-text {
+    font-size: 12px;
+    font-weight: 600;
+    color: #3c4450;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Crawler status row (orange chip) */
+.gpt-crawler-status-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 5px;
+    padding-top: 7px;
+    border-top: 1px solid #dde3ea;
+}
+
+.gpt-crawler-status-label {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #7a8799;
+    flex-shrink: 0;
+    min-width: 100px;
+}
+
+.gpt-crawler-status-value {
+    display: inline-block;
+    background: #fff3e0;
+    color: #c25c00;
+    border: 1px solid #f5c07a;
+    font-size: 11px;
+    font-weight: 600;
+    padding: 2px 9px;
+    border-radius: 10px;
+    max-width: 380px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.gpt-crawler-status-value.gpt-status-page-completed {
+    background: #d4edda;
+    color: #1a6b35;
+    border-color: #a3d9b1;
+}
+
+/* Sitemap footer row sits below the status panel */
+#crawler_dialog .sitemap-actions-wrapper {
+    padding: 10px 15px;
 }
 
 #content *.bg-success, #crawler_dialog *.bg-success {
