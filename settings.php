@@ -569,6 +569,16 @@ echo '<div class="notice notice-warning is-dismissible"><p>⚠️ GPTranslate ru
             </td>
          </tr>
          <tr>
+            <th scope='row'><label for='custom_url_prefixes'><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_CUSTOM_URL_PREFIXES')); ?></label></th>
+            <td>
+               <input type='text' name="gptranslate_options[custom_url_prefixes]"
+                  id='custom_url_prefixes'
+                  value='<?php echo esc_attr($options["custom_url_prefixes"] ?? ""); ?>'
+                  class='large-text regular-text urlrewriting' />
+               <p class='description'><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_CUSTOM_URL_PREFIXES_DESC')); ?></p>
+            </td>
+         </tr>
+         <tr>
             <th scope='row'><label for='rewrite_page_links_exclusions'><?php echo esc_html($this->loadTranslations('PLG_GPTRANSLATE_REWRITE_PAGE_LINKS_EXCLUSIONS')); ?></label></th>
             <td>
                <textarea name="gptranslate_options[rewrite_page_links_exclusions]" id='rewrite_page_links_exclusions' rows="5" class="large-text code urlrewriting" placeholder="/cart&#10;/checkout"><?php echo esc_textarea($options["rewrite_page_links_exclusions"] ?? ""); ?></textarea>

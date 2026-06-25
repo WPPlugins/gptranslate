@@ -4,7 +4,7 @@
  Plugin URI: https://gptranslate.storejextensions.org/
  Description: GPTranslate for Wordpress is the revolutionary multilanguage solution to automatically translate your Wordpress website thanks to the power of Artificial Intelligence like ChatGPT, Deepseek, Gemini,  Claude, DeepL and more. ⚠️GPTranslate FREE Mode active
  Author: JExtensions Store
- Version: 2.33.2
+ Version: 2.33.5
  Author URI: https://storejextensions.org
  License: GPLv2 or later
  License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -22,8 +22,22 @@ class GPTranslate {
     private function isSelected($current, $value) {
     	return selected($current, $value, false);
     }
-    
-    public static $pluginVersion = '2.33.2';
+
+    private function getCustomUrlPrefixReverseMap() {
+    	$opts = get_option('gptranslate_options', []);
+    	$reverse = [];
+    	foreach (explode(',', $opts['custom_url_prefixes'] ?? '') as $mapping) {
+    		$parts = explode(':', trim($mapping));
+    		if (count($parts) === 2) {
+    			$from = strtolower(trim($parts[0]));
+    			$to   = strtolower(trim($parts[1]));
+    			if ($from && $to) $reverse[$to] = $from;
+    		}
+    	}
+    	return $reverse;
+    }
+
+    public static $pluginVersion = '2.33.5';
     
 	/**
 	 * Class constructor and settings inizializer with register_setting it's the main entry point
@@ -34,7 +48,7 @@ class GPTranslate {
 		global $wpdb;
 		$this->table_name = $wpdb->prefix . 'gptranslate';
 
-		$this->version = '2.33.2';
+		$this->version = '2.33.5';
 		
 		$settings = get_option ( 'gptranslate_options', [ ] );
 
@@ -466,6 +480,7 @@ class GPTranslate {
         		'force_ascii_url_aliases' => '0',
         		'omit_prefix_original_language' => '0',
         		'excluded_alias_slugs' => '',
+        		'custom_url_prefixes' => '',
         		'rewrite_default_language_url' => '0',
         		'translate_metadata' => '0',
         		'set_html_lang' => '0',
@@ -980,6 +995,13 @@ class GPTranslate {
             // Path relativo o assoluto all'immagine della bandiera
 			$flagUrlOriginal = plugins_url('flags/svg/' . esc_attr($record->languageoriginal) . '.svg', __FILE__);
             $flagUrlTranslated = plugins_url('flags/svg/' . esc_attr($record->languagetranslated) . '.svg', __FILE__);
+            $urlPrefixReverseMap = $this->getCustomUrlPrefixReverseMap();
+            if (!empty($urlPrefixReverseMap)) {
+            	if (isset($urlPrefixReverseMap[$record->languageoriginal]))
+            		$flagUrlOriginal = plugins_url('flags/svg/' . esc_attr($urlPrefixReverseMap[$record->languageoriginal]) . '.svg', __FILE__);
+            	if (isset($urlPrefixReverseMap[$record->languagetranslated]))
+            		$flagUrlTranslated = plugins_url('flags/svg/' . esc_attr($urlPrefixReverseMap[$record->languagetranslated]) . '.svg', __FILE__);
+            }
 
             // Alternative flags check for edit view
             $altFlagsOpts = isset($opts['alt_flags']) && is_array($opts['alt_flags']) ? $opts['alt_flags'] : [];
@@ -1034,7 +1056,7 @@ class GPTranslate {
 			        </tr>' .
 			        $rewriteAliasRow .
 			        '<tr><th scope="row"><label>' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_LANGUAGE_ORIGINAL')) . '</label></th><td>' . '<img src="' . esc_url($flagUrlOriginal) . '" alt="flag" style="width: 16px; vertical-align:middle; margin-right:5px;">' . ' ' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_LANGUAGE_NAME_' . strtoupper($record->languageoriginal))) . '</td></tr>' .  // phpcs:ignore PluginCheck.CodeAnalysis.ImageFunctions.NonEnqueuedImage
-			        '<tr><th scope="row"><label>' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_LANGUAGE_TRANSLATED')) . '</label></th><td>' . '<img src="' . esc_url($flagUrlTranslated) . '" alt="flag" style="width: 16px; vertical-align:middle; margin-right:5px;">' . ' ' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_LANGUAGE_NAME_' . strtoupper($record->languagetranslated))) . '</td></tr>' .  // phpcs:ignore PluginCheck.CodeAnalysis.ImageFunctions.NonEnqueuedImage
+					'<tr><th scope="row"><label>' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_LANGUAGE_TRANSLATED')) . '</label></th><td>' . '<img src="' . esc_url($flagUrlTranslated) . '" alt="flag" style="width: 16px; vertical-align:middle; margin-right:5px;">' . ' ' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_LANGUAGE_NAME_' . strtoupper((!empty($urlPrefixReverseMap) && isset($urlPrefixReverseMap[$record->languagetranslated])) ? $urlPrefixReverseMap[$record->languagetranslated] : $record->languagetranslated))) . '</td></tr>' .  // phpcs:ignore PluginCheck.CodeAnalysis.ImageFunctions.NonEnqueuedImage
 			        '<tr><th scope="row"><label>' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_PUBLISHED')) . '</label></th><td>' . wp_kses_post($pubIcon) . '</td></tr>' .
 			        '<tr><th scope="row"><label>' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_DATE')) . '</label></th><td>' . esc_html( date_i18n('l, d F Y \a\t H:i', strtotime( get_date_from_gmt($record->translate_date) ) ) ) . '</td></tr>' .
 			        '<tr><th scope="row"><label>' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_CHATGPT_TRANSLATION_ENGINE')) . '</label></th><td><span class="gpt-label">' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_CHATGPT_TRANSLATION_ENGINE_' . strtoupper(esc_attr($record->translation_engine)) . '_ENGINE')) . '</span></td></tr>
@@ -1131,7 +1153,8 @@ class GPTranslate {
         	$opts = get_option( 'gptranslate_options', [] );
         	$languageFilter = esc_attr( sanitize_text_field( wp_unslash( $_GET['language'] ?? '' ) ) );
         	$languages = $opts['languages'] ?? [];
-        	
+        	$adminLangSwaps = array_flip($this->getCustomUrlPrefixReverseMap());
+
         	// Paginate records
         	$records_per_page = isset($_GET['per_page']) ? (int)$_GET['per_page'] : 10;
         	$valid_per_page_options = [5, 10, 25, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 9999999];
@@ -1165,7 +1188,12 @@ class GPTranslate {
         	
         	// Loop languages
         	foreach ($languages as $lang) {
-        		echo "<option value='" . esc_attr($lang) . "'" . esc_html($this->isSelected($languageFilter, $lang)) . ">" . esc_html($this->loadTranslations('PLG_GPTRANSLATE_LANGUAGE_NAME_' . strtoupper($lang))) . "</option>";
+        		if (!empty($adminLangSwaps) && isset($adminLangSwaps[$lang])) {
+        			$dispLang = $adminLangSwaps[$lang];
+        			echo "<option value='" . esc_attr($dispLang) . "'" . esc_html($this->isSelected($languageFilter, $dispLang)) . ">" . esc_html($this->loadTranslations('PLG_GPTRANSLATE_LANGUAGE_NAME_' . strtoupper($lang))) . "</option>";
+        		} else {
+        			echo "<option value='" . esc_attr($lang) . "'" . esc_html($this->isSelected($languageFilter, $lang)) . ">" . esc_html($this->loadTranslations('PLG_GPTRANSLATE_LANGUAGE_NAME_' . strtoupper($lang))) . "</option>";
+        		}
         	}
         	
         	echo
@@ -1423,6 +1451,7 @@ class GPTranslate {
 				<?php
 			}
         	
+			$urlPrefixReverseMap = $this->getCustomUrlPrefixReverseMap();
         	foreach ( $records as $r ) {
         		// Build a short summary of the translations
         		$tr = json_decode( $r->translations, true );
@@ -1457,6 +1486,16 @@ class GPTranslate {
         		$flagOriginal = '<img src="' . esc_url($flagUrlOriginal) . '" alt="flag" style="width: 16px; vertical-align:middle; margin-right:4px;">'; // phpcs:ignore PluginCheck.CodeAnalysis.ImageFunctions.NonEnqueuedImage
         		$flagUrlTranslated = plugins_url('flags/svg/' . $r->languagetranslated . '.svg', __FILE__);
         		$flagTranslated = '<img src="' . esc_url($flagUrlTranslated) . '" alt="flag" style="width: 16px; vertical-align:middle; margin-right:4px;">'; // phpcs:ignore PluginCheck.CodeAnalysis.ImageFunctions.NonEnqueuedImage
+        		if (!empty($urlPrefixReverseMap)) {
+        			if (isset($urlPrefixReverseMap[$r->languageoriginal])) {
+        				$flagUrlOriginal = plugins_url('flags/svg/' . $urlPrefixReverseMap[$r->languageoriginal] . '.svg', __FILE__);
+        				$flagOriginal = '<img src="' . esc_url($flagUrlOriginal) . '" alt="flag" style="width: 16px; vertical-align:middle; margin-right:4px;">'; // phpcs:ignore PluginCheck.CodeAnalysis.ImageFunctions.NonEnqueuedImage
+        			}
+        			if (isset($urlPrefixReverseMap[$r->languagetranslated])) {
+        				$flagUrlTranslated = plugins_url('flags/svg/' . $urlPrefixReverseMap[$r->languagetranslated] . '.svg', __FILE__);
+        				$flagTranslated = '<img src="' . esc_url($flagUrlTranslated) . '" alt="flag" style="width: 16px; vertical-align:middle; margin-right:4px;">'; // phpcs:ignore PluginCheck.CodeAnalysis.ImageFunctions.NonEnqueuedImage
+        			}
+        		}
 
         		// Alternative flags check for list view
         		$altFlagsOpts = isset($opts['alt_flags']) && is_array($opts['alt_flags']) ? $opts['alt_flags'] : [];
@@ -1509,7 +1548,7 @@ class GPTranslate {
         		}
         		echo "<td>" . esc_html($short) . "</td>";
         		echo "<td>" . wp_kses_post($flagOriginal) . " " . esc_html($this->loadTranslations('PLG_GPTRANSLATE_LANGUAGE_NAME_' . strtoupper($langOriginal))) . "</td>";
-        		echo "<td>" . wp_kses_post($flagTranslated) . " " . esc_html($this->loadTranslations('PLG_GPTRANSLATE_LANGUAGE_NAME_' . strtoupper(esc_attr($r->languagetranslated)))) . "</td>";
+        		echo "<td>" . wp_kses_post($flagTranslated) . " " . esc_html($this->loadTranslations('PLG_GPTRANSLATE_LANGUAGE_NAME_' . strtoupper((!empty($urlPrefixReverseMap) && isset($urlPrefixReverseMap[$r->languagetranslated])) ? $urlPrefixReverseMap[$r->languagetranslated] : esc_attr($r->languagetranslated)))) . "</td>";
         		echo "<td>" . wp_kses_post($pub) . "</td>";
         		echo "<td><span class='gpt-label'>" . esc_html($this->loadTranslations('PLG_GPTRANSLATE_CHATGPT_TRANSLATION_ENGINE_' . strtoupper($engine) . '_ENGINE')) . "</span></td>";
         		echo "<td>" . esc_html( date_i18n('l, d F Y \a\t H:i', strtotime($local_date)) ) . "</td>";
@@ -2073,7 +2112,26 @@ class GPTranslate {
 						 var gptThemeUri = "' . get_stylesheet_directory_uri() . '";
 						 var gptVersionNumeric = ' . 0 . ';
 					     var svgIconArrow = \'<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 285 285"><path d="M282 76.5l-14.2-14.3a9 9 0 0 0-13.1 0L142.5 174.4 30.3 62.2a9 9 0 0 0-13.2 0L3 76.5a9 9 0 0 0 0 13.1l133 133a9 9 0 0 0 13.1 0l133-133a9 9 0 0 0 0-13z" style="fill:%23' . ltrim($settings['widget_text_color'], '#') . '"/></svg>\';';
-		
+
+		$customUrlPrefixSwaps = [];
+		foreach (explode(',', $settings['custom_url_prefixes'] ?? '') as $mapping) {
+			$parts = explode(':', trim($mapping));
+			if (count($parts) === 2) {
+				$from = strtolower(trim($parts[0]));
+				$to   = strtolower(trim($parts[1]));
+				if ($from && $to) $customUrlPrefixSwaps[$from] = $to;
+			}
+		}
+		if (!empty($customUrlPrefixSwaps)) {
+			$settings['languages'] = array_map(
+				function($lang) use ($customUrlPrefixSwaps) {
+					return $customUrlPrefixSwaps[$lang] ?? $lang;
+				},
+				$settings['languages'] ?? []
+			);
+		}
+		$inlineScript .= 'var gptCustomUrlPrefixSwaps = ' . wp_json_encode($customUrlPrefixSwaps) . ';';
+
 		// Inject it AFTER gptranslate-main-inline
 		wp_add_inline_script('gptranslate-main-inline', $inlineScript);
 

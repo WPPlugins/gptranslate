@@ -465,15 +465,26 @@ class GPTranslate_Optimizer_Compat {
 	}
 
 	private static function register_sgo() {
-		$js      = self::$protected_js_patterns;
-		$css     = self::$protected_css_patterns;
-		$markers = self::$protected_inline_js_markers;
-
-		add_filter( 'sgo_javascript_combine_excluded_inline_scripts', static fn( $l ) => array_unique( array_merge( (array) $l, $markers ) ) );
-		add_filter( 'sgo_js_minify_exclude',   static fn( $l ) => array_unique( array_merge( (array) $l, $js ) ) );
-		add_filter( 'sgo_js_async_exclude',    static fn( $l ) => array_unique( array_merge( (array) $l, $js ) ) );
-		add_filter( 'sgo_css_combine_exclude', static fn( $l ) => array_unique( array_merge( (array) $l, $css ) ) );
-		add_filter( 'sgo_css_minify_exclude',  static fn( $l ) => array_unique( array_merge( (array) $l, $css ) ) );
+		$handles     = self::$protected_handles;
+		$css_handles = [ 'gptranslate-bootstrap-style', 'gptranslate-dynamic-css' ];
+		$js_paths    = self::$protected_js_patterns;
+		$markers     = self::$protected_inline_js_markers;
+		
+		// JS combination: sgo_javascript_combine_exclude takes WP script handles (converted
+		// internally to relative URLs for exact-match exclusion). Belt-and-suspenders: also
+		// add sgo_javascript_combine_excluded_internal_paths which does a strpos() match
+		// against the full src URL, catching edge cases where the handle lookup may differ.
+		add_filter( 'sgo_javascript_combine_exclude',                 static fn( $l ) => array_unique( array_merge( (array) $l, $handles ) ) );
+		add_filter( 'sgo_javascript_combine_excluded_internal_paths', static fn( $l ) => array_unique( array_merge( (array) $l, $js_paths ) ) );
+		add_filter( 'sgo_javascript_combine_excluded_inline_content', static fn( $l ) => array_unique( array_merge( (array) $l, $markers ) ) );
+		
+		// JS minification and async: both filters take WP script handles (in_array check).
+		add_filter( 'sgo_js_minify_exclude', static fn( $l ) => array_unique( array_merge( (array) $l, $handles ) ) );
+		add_filter( 'sgo_js_async_exclude',  static fn( $l ) => array_unique( array_merge( (array) $l, $handles ) ) );
+		
+		// CSS combination and minification: both filters take WP style handles.
+		add_filter( 'sgo_css_combine_exclude', static fn( $l ) => array_unique( array_merge( (array) $l, $css_handles ) ) );
+		add_filter( 'sgo_css_minify_exclude',  static fn( $l ) => array_unique( array_merge( (array) $l, $css_handles ) ) );
 	}
 
 	private static function register_hummingbird() {

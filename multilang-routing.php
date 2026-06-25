@@ -126,6 +126,18 @@ if (! is_admin ()) {
 			'ZT'
 	] );
 
+	foreach (explode(',', $settings['custom_url_prefixes'] ?? '') as $mapping) {
+		$parts = explode(':', trim($mapping));
+		if (count($parts) === 2) {
+			$from = strtolower(trim($parts[0]));
+			$to   = strtolower(trim($parts[1]));
+			if ($from && $to) {
+				$key = array_search($from, $gpt_supported_languages);
+				if ($key !== false) $gpt_supported_languages[$key] = $to;
+			}
+		}
+	}
+
 	/**
 	 * GPTranslate - Alias Translation Routing for WordPress
 	 * This section augments the language prefix routing by checking translated aliases

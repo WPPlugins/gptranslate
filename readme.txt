@@ -3,7 +3,7 @@
 Tags: translate, multilingual, translation, language, localization
 Tested up to: 7.0
 Requires PHP: 7.2
-Stable tag: 2.33.2
+Stable tag: 2.33.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -18,7 +18,7 @@ No configuration required: install, choose your languages and your site becomes 
 
 == Innovative multilingual and language localization ==
 
-GPTranslate is an innovative multilingual and language localization solution that redefines website translation truly making the entire translation process incredibly smooth.
+GPTranslate is an innovative multilingual and language localization solution that redefines website translation, truly making the entire translation process incredibly smooth.
 
 It goes beyond basic language translation, offering full localization by automatically adapting your site to different languages and regions.
 
@@ -279,6 +279,11 @@ No. The plugin does not stop working and your existing translations remain store
 8. Pricing comparison with other translation plugins
 
 == Changelog ==
+
+= 2.33.5 =
+* New: Custom URL slug mapping — map a language URL prefix to a custom one (e.g. Ukrainian /uk/ to /ua/) via the new setting (format: uk:ua,zh:cn)
+* New: LTR/RTL awareness for URL alias slug translation — slugs are now translated respecting the correct text direction of the target language
+* Fixed: Switching language on server-side translated pages could cause menu links to show the wrong language prefix (e.g. /en/ instead of /es/)
 
 = 2.33.2 =
 * Increased security for api key hash storage and validation

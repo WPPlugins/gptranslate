@@ -1596,8 +1596,10 @@ add_action ( 'template_redirect', function () {
 					$bodyTag->setAttribute ( 'data-gptranslateoriginalalias', htmlspecialchars($row['pagelink'], ENT_QUOTES, 'UTF-8') );
 				}
 				
-				// Save the modified HTML.
+				// Save the modified HTML and strip the XML processing instruction
+				// that was injected as a UTF-8 encoding hint for DOMDocument.
 				$html = $doc->saveHTML ();
+				$html = preg_replace ( '/<\?xml[^>]*>\s*/i', '', $html );
 				
 				// RESTORE protected script/style content (if protection was enabled)
 				if (!empty($settings['protect_script_style'])) {
