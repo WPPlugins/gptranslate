@@ -4,7 +4,7 @@
  Plugin URI: https://gptranslate.storejextensions.org/
  Description: GPTranslate for Wordpress is the revolutionary multilanguage solution to automatically translate your Wordpress website thanks to the power of Artificial Intelligence like ChatGPT, Deepseek, Gemini,  Claude, DeepL and more. ⚠️GPTranslate FREE Mode active
  Author: JExtensions Store
- Version: 2.33.5
+ Version: 2.33.6
  Author URI: https://storejextensions.org
  License: GPLv2 or later
  License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -37,7 +37,7 @@ class GPTranslate {
     	return $reverse;
     }
 
-    public static $pluginVersion = '2.33.5';
+    public static $pluginVersion = '2.33.6';
     
 	/**
 	 * Class constructor and settings inizializer with register_setting it's the main entry point
@@ -48,7 +48,7 @@ class GPTranslate {
 		global $wpdb;
 		$this->table_name = $wpdb->prefix . 'gptranslate';
 
-		$this->version = '2.33.5';
+		$this->version = '2.33.6';
 		
 		$settings = get_option ( 'gptranslate_options', [ ] );
 
@@ -519,6 +519,7 @@ class GPTranslate {
         		'realtime_translations_retrigger_events_delay' => '200',
         		'realtime_translations_retrigger_force_google' => '0',
         		'realtime_translations_retrigger_do_not_revert' => '0',
+        		'realtime_translations_retrigger_scope_selector' => '',
         		'translations_export_format' => '.csv',
         		'ignore_querystring' => '0',
         		'enable_indexer' => '0',
@@ -791,9 +792,11 @@ class GPTranslate {
 									<option value="gemini-2.5-pro" <?php selected($currentModel, 'gemini-2.5-pro'); ?>>Gemini 2.5 Pro</option>
 									<option value="gemini-3-flash-preview" <?php selected($currentModel, 'gemini-3-flash-preview'); ?>>Gemini 3.1 Flash Preview</option>
 									<option value="gemini-3.1-flash-lite" <?php selected($currentModel, 'gemini-3.1-flash-lite'); ?>>Gemini 3.1 Flash Lite</option>
-									<option value="gemini-3.1-pro-preview" <?php selected($currentModel, 'gemini-3-pro-preview'); ?>>Gemini 3.1 Pro Preview</option>
+									<option value="gemini-3.1-pro-preview" <?php selected($currentModel, 'gemini-3.1-pro-preview'); ?>>Gemini 3.1 Pro Preview</option>
+									<option value="gemini-3.5-flash" <?php selected($currentModel, 'gemini-3.5-flash'); ?>>Gemini 3.5 Flash</option>
 									<option value="claude-sonnet-4-5" <?php selected($currentModel, 'claude-sonnet-4-5'); ?>>Claude Sonnet 4.5</option>
 									<option value="claude-sonnet-4-6" <?php selected($currentModel, 'claude-sonnet-4-6'); ?>>Claude Sonnet 4.6</option>
+									<option value="claude-sonnet-5" <?php selected($currentModel, 'claude-sonnet-5'); ?>>Claude Sonnet 5</option>
 									<option value="claude-haiku-4-5" <?php selected($currentModel, 'claude-haiku-4-5'); ?>>Claude Haiku 4.5</option>
 									<option value="claude-opus-4-6" <?php selected($currentModel, 'claude-opus-4-6'); ?>>Claude Opus 4.6</option>
 									<option value="claude-opus-4-7" <?php selected($currentModel, 'claude-opus-4-7'); ?>>Claude Opus 4.7</option>
@@ -1975,6 +1978,9 @@ class GPTranslate {
 		if(!isset ( $settings ['realtime_translations_retrigger_do_not_revert'] )) {
 			$settings ['realtime_translations_retrigger_do_not_revert'] = 0;
 		}
+		if(!isset ( $settings ['realtime_translations_retrigger_scope_selector'] )) {
+			$settings ['realtime_translations_retrigger_scope_selector'] = '';
+		}
 		if(!isset ( $settings ['translate_srcimages'] )) {
 			$settings ['translate_srcimages'] = 0;
 		}
@@ -2106,6 +2112,7 @@ class GPTranslate {
 						 var gTranslateMethod = ' . (int)($settings['google_translate_method'] ?? 0) . ';
 						 var gptRealtimeTranslationsRetriggerForceGoogle = ' . (int)$settings['realtime_translations_retrigger_force_google'] . ';
 						 var gptRealtimeTranslationsRetriggerDoNotRevert = ' . (int)$settings['realtime_translations_retrigger_do_not_revert'] . ';
+						 var gptRealtimeTranslationsRetriggerScopeSelector = "' . esc_js($settings['realtime_translations_retrigger_scope_selector'] ?? '') . '";
 					     var translateEngineValue = "' . esc_js($settings['google_translate_engine']) . '";
 						 var gptPopupShadow = ' . (int)$settings ['popup_shadow'] . ';
 						 var gptDisableControl = ' . (int)$settings['disable_control'] . ';
@@ -2196,7 +2203,7 @@ class GPTranslate {
 				'AF', 'SQ', 'AM', 'AR', 'HY', 'AZ', 'EU', 'BE', 'BN', 'BS', 'BG', 'CA', 'CEB', 'NY',
 				'ZH', 'CO', 'HR', 'CS', 'DA', 'NL', 'EN', 'EO', 'ET', 'TL', 'FI', 'FR',
 				'FY', 'GL', 'KA', 'DE', 'EL', 'GU', 'HT', 'HA', 'HAW', 'IW', 'HI', 'HMN', 'HU',
-				'IS', 'IG', 'ID', 'GA', 'IT', 'JA', 'JW', 'KN', 'KK', 'KM', 'KO', 'KU', 'KY', 'LO',
+				'IS', 'IG', 'ID', 'GA', 'IT', 'JA', 'JW', 'KN', 'KK', 'KL', 'KM', 'KO', 'KU', 'KY', 'LO',
 				'LA', 'LV', 'LT', 'LB', 'MK', 'MG', 'MS', 'ML', 'MT', 'MI', 'MR', 'MN', 'MY', 'NE',
 				'NO', 'PS', 'FA', 'PL', 'PT', 'PA', 'RO', 'RU', 'SM', 'GD', 'SR', 'ST', 'SN', 'SD',
 				'SI', 'SK', 'SL', 'SO', 'ES', 'SU', 'SW', 'SV', 'TG', 'TA', 'TE', 'TH', 'TR', 'UK',

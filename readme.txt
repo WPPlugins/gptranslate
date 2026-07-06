@@ -3,7 +3,7 @@
 Tags: translate, multilingual, translation, language, localization
 Tested up to: 7.0
 Requires PHP: 7.2
-Stable tag: 2.33.5
+Stable tag: 2.33.6
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -279,6 +279,13 @@ No. The plugin does not stop working and your existing translations remain store
 8. Pricing comparison with other translation plugins
 
 == Changelog ==
+
+= 2.33.6 =
+* New: Retrigger scope CSS selector — new setting to limit the retrigger text-node traversal to specific DOM elements only (e.g. .elementor-loop-item or .swiper-slide), leaving the rest of the page untouched for precise dynamic content translation
+* New: Smart MutationObserver retrigger — when a DOM mutation triggers a retrigger, only the newly added nodes inside the scope are translated, preventing already-translated content from being re-processed
+* New: Scroll retrigger is now scope-aware — if a scope CSS selector is defined, the scroll event listener is only registered on pages where that element actually exists, avoiding unnecessary overhead on pages without dynamic content
+* Fixed: After a retrigger, switching back to the original language now correctly reloads the page to restore original text instead of leaving a mixed-language state
+* Fix: DOMDocument saveHTML() no longer outputs the xml declaration into the page HTML when using the server-side translations DOMDocument method
 
 = 2.33.5 =
 * New: Custom URL slug mapping — map a language URL prefix to a custom one (e.g. Ukrainian /uk/ to /ua/) via the new setting (format: uk:ua,zh:cn)
