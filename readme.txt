@@ -1,9 +1,9 @@
-=== GPTranslate – Multilingual AI Translation for WordPress: Automatically Translate Websites ===
+=== GPTranslate – Multilingual AI Translation for WordPress: Translate Websites with AI Agents ===
 
 Tags: translate, multilingual, translation, language, localization
 Tested up to: 7.0
 Requires PHP: 7.2
-Stable tag: 2.33.6
+Stable tag: 2.33.7
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -279,6 +279,10 @@ No. The plugin does not stop working and your existing translations remain store
 8. Pricing comparison with other translation plugins
 
 == Changelog ==
+
+= 2.33.7 =
+* New: Added GPT-5.6 Sol, GPT-5.6 Terra and GPT-5.6 Luna models to the supported ChatGPT model list
+* New: Added Kalaallisut (Greenlandic, language code kl) to the supported languages list
 
 = 2.33.6 =
 * New: Retrigger scope CSS selector — new setting to limit the retrigger text-node traversal to specific DOM elements only (e.g. .elementor-loop-item or .swiper-slide), leaving the rest of the page untouched for precise dynamic content translation
