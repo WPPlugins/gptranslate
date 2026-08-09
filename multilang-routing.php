@@ -801,13 +801,14 @@ if (! is_admin ()) {
 					$parsed_site_url = wp_parse_url($site_url);
 					$base_path = rtrim($parsed_site_url['path'] ?? '', '');
 					$exclusions = $settings['rewrite_page_links_exclusions'] ?? '';
+					$page_exclusions = $settings['page_exclusions'] ?? '';
 
-					return preg_replace_callback('#<a\s[^>]*href=["\']([^"\']+)["\']#i', function ($matches) use ($current_lang, $gpt_supported_languages, $parsed_site_url, $base_path, $site_url, $settings, $exclusions) {
+					return preg_replace_callback('#<a\s[^>]*href=["\']([^"\']+)["\']#i', function ($matches) use ($current_lang, $gpt_supported_languages, $parsed_site_url, $base_path, $site_url, $settings, $exclusions, $page_exclusions) {
 						$original_url = $matches[1];
 						$url = $original_url;
 
 						// Check if link should be excluded from rewriting
-						if (gptranslate_should_exclude_link($url, $exclusions)) {
+						if (gptranslate_should_exclude_link($url, $exclusions, $page_exclusions)) {
 							return $matches[0];
 						}
 

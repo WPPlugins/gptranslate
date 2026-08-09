@@ -4,7 +4,7 @@
  Plugin URI: https://gptranslate.storejextensions.org/
  Description: GPTranslate for Wordpress is the revolutionary multilanguage solution to automatically translate your Wordpress website thanks to the power of Artificial Intelligence like ChatGPT, Deepseek, Gemini,  Claude, DeepL and more. ⚠️GPTranslate FREE Mode active
  Author: JExtensions Store
- Version: 2.33.7
+ Version: 2.33.8
  Author URI: https://storejextensions.org
  License: GPLv2 or later
  License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -37,7 +37,7 @@ class GPTranslate {
     	return $reverse;
     }
 
-    public static $pluginVersion = '2.33.7';
+    public static $pluginVersion = '2.33.8';
     
 	/**
 	 * Class constructor and settings inizializer with register_setting it's the main entry point
@@ -48,7 +48,7 @@ class GPTranslate {
 		global $wpdb;
 		$this->table_name = $wpdb->prefix . 'gptranslate';
 
-		$this->version = '2.33.7';
+		$this->version = '2.33.8';
 		
 		$settings = get_option ( 'gptranslate_options', [ ] );
 
@@ -195,26 +195,52 @@ class GPTranslate {
 		 * Global helper function to check if a link should be excluded from rewriting
 		 */
 		if (!function_exists('gptranslate_should_exclude_link')) {
-			function gptranslate_should_exclude_link($href, $exclusions_raw) {
-				if (empty($exclusions_raw)) {
+			function gptranslate_should_exclude_link($href, $exclusions_raw, $page_exclusions_raw = '') {
+				if (empty($exclusions_raw) && empty($page_exclusions_raw)) {
 					return false;
 				}
-
-				// Parse exclusion patterns: split by comma and newline, trim whitespace
-				$exclusion_patterns = explode(',', trim(preg_replace('/,+/', ',', str_ireplace(["\r", "\n"], ',', $exclusions_raw)), ','));
 
 				// Decode href for comparison
 				$decoded_href = rawurldecode(html_entity_decode($href, ENT_QUOTES, 'UTF-8'));
 
-				// Check each pattern using case-insensitive substring matching
-				foreach ($exclusion_patterns as $pattern) {
-					$pattern = trim($pattern);
-					if (empty($pattern)) {
-						continue;
+				// Parse exclusion patterns: split by comma and newline, trim whitespace
+				if (!empty($exclusions_raw)) {
+					$exclusion_patterns = explode(',', trim(preg_replace('/,+/', ',', str_ireplace(["\r", "\n"], ',', $exclusions_raw)), ','));
+
+					// Check each pattern using case-insensitive substring matching
+					foreach ($exclusion_patterns as $pattern) {
+						$pattern = trim($pattern);
+						if (empty($pattern)) {
+							continue;
+						}
+						// Case-insensitive substring match
+						if (stripos($decoded_href, $pattern) !== false) {
+							return true;
+						}
 					}
-					// Case-insensitive substring match
-					if (stripos($decoded_href, $pattern) !== false) {
-						return true;
+				}
+
+				// Check page_exclusions: home/slash = exact homepage match, others = substring match
+				if (!empty($page_exclusions_raw)) {
+					$page_patterns = explode(',', trim(preg_replace('/,+/', ',', str_ireplace(["\r", "\n"], ',', $page_exclusions_raw)), ','));
+					$home_url = rtrim(home_url(), '/');
+					$home_path = rtrim(wp_parse_url(home_url(), PHP_URL_PATH) ?? '/', '/') ?: '/';
+					$href_without_fragment = preg_replace('/#.*$/', '', $decoded_href);
+					$decoded_clean = rtrim($href_without_fragment, '/');
+					foreach ($page_patterns as $pattern) {
+						$pattern = trim($pattern);
+						if (empty($pattern)) {
+							continue;
+						}
+						if (strtolower($pattern) === 'home' || $pattern === '/') {
+							if ($decoded_clean === $home_url || $href_without_fragment === '/' || $href_without_fragment === $home_path || $href_without_fragment === $home_path . '/') {
+								return true;
+							}
+						} else {
+							if (stripos($decoded_href, $pattern) !== false) {
+								return true;
+							}
+						}
 					}
 				}
 
@@ -1313,6 +1339,7 @@ class GPTranslate {
 						const PLG_GPTRANSLATE_CRAWLER_STARTING = "' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_CRAWLER_STARTING')) . '";
 						const PLG_GPTRANSLATE_CRAWLER_STOPPING = "' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_CRAWLER_STOPPING')) . '";
 						const PLG_GPTRANSLATE_CRAWLER_STOPPED = "' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_CRAWLER_STOPPED')) . '";
+						const PLG_GPTRANSLATE_CRAWLER_NO_SWITCHER_DETECTED = "' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_CRAWLER_NO_SWITCHER_DETECTED')) . '";
 						const PLG_GPTRANSLATE_CRAWLER_COMPLETED = "' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_CRAWLER_COMPLETED')) . '";
 						const PLG_GPTRANSLATE_CRAWLER_LOADING = "' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_CRAWLER_LOADING')) . '";
 						const PLG_GPTRANSLATE_CRAWLER_TRANSLATING = "' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_CRAWLER_TRANSLATING')) . '";
@@ -2070,6 +2097,7 @@ class GPTranslate {
 						 var gptServersideTranslationsMatchquotes = ' . (int)$settings['serverside_translations_matchquotes'] . ';
 					     var gptRewritePageLinks = ' . (int)$settings['rewrite_page_links'] . ';
 						 var gptRewritePageLinksExclusions = "' . esc_js(trim(preg_replace('/,+/', ',', str_ireplace(["\r", "\n"], ",", (isset($settings['rewrite_page_links_exclusions']) ? $settings['rewrite_page_links_exclusions'] : ''))), ',')) . '";
+						 var gptPageExclusions = "' . esc_js(trim(preg_replace('/,+/', ',', str_ireplace(["\r", "\n"], ",", ($settings['page_exclusions'] ?? ''))), ',')) . '";
 						 var gptRewriteFormActions = ' . (int)$settings['rewrite_form_actions'] . ';
 						 var gptTransliterateUrls = ' . (int)$settings ['transliterate_urls'] . ';
 						 var gptForceAsciiUrlAliases = ' . (int)$settings ['force_ascii_url_aliases'] . ';
@@ -2558,6 +2586,7 @@ add_action('admin_enqueue_scripts', function() {
 					const PLG_GPTRANSLATE_CRAWLER_STARTING = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_CRAWLER_STARTING')) . '";
 					const PLG_GPTRANSLATE_CRAWLER_STOPPING = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_CRAWLER_STOPPING')) . '";
 					const PLG_GPTRANSLATE_CRAWLER_STOPPED = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_CRAWLER_STOPPED')) . '";
+					const PLG_GPTRANSLATE_CRAWLER_NO_SWITCHER_DETECTED = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_CRAWLER_NO_SWITCHER_DETECTED')) . '";
 					const PLG_GPTRANSLATE_CRAWLER_COMPLETED = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_CRAWLER_COMPLETED')) . '";
 					const PLG_GPTRANSLATE_CRAWLER_LOADING = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_CRAWLER_LOADING')) . '";
 					const PLG_GPTRANSLATE_CRAWLER_TRANSLATING = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_CRAWLER_TRANSLATING')) . '";

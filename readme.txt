@@ -3,7 +3,7 @@
 Tags: translate, multilingual, translation, language, localization
 Tested up to: 7.0
 Requires PHP: 7.2
-Stable tag: 2.33.7
+Stable tag: 2.33.8
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -279,6 +279,12 @@ No. The plugin does not stop working and your existing translations remain store
 8. Pricing comparison with other translation plugins
 
 == Changelog ==
+
+= 2.33.8 =
+* Added support for new Gemini AI models: gemini-3.6-flash, gemini-3.5-flash-lite, gemini-2.5-flash-lite 
+* Added support for Grok 4.5 model
+* Fixed page exclusions setting not being applied to link rewriting — excluded pages are now correctly skipped by both server-side PHP and client-side JS link rewriter
+* Fixed translated URL alias exceeding database column limit (varchar 191) causing translation records not being saved
 
 = 2.33.7 =
 * New: Added GPT-5.6 Sol, GPT-5.6 Terra and GPT-5.6 Luna models to the supported ChatGPT model list

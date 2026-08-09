@@ -748,15 +748,16 @@ add_action ( 'template_redirect', function () {
 			// Replace page links in <a href="..."> tags based on translated aliases
 			if (!empty($translatedAliasesMap) || !empty($translatedAliasesRelativeMap)) {
 				$exclusions = $settings['rewrite_page_links_exclusions'] ?? '';
+				$page_exclusions = $settings['page_exclusions'] ?? '';
 				$html = preg_replace_callback(
 						'/<a\s+([^>]*\s)?href\s*=\s*(["\'])(.*?)\2([^>]*)>/i',
-						function($matches) use ($translatedAliasesMap, $translatedAliasesRelativeMap, $settings, $exclusions) {
+						function($matches) use ($translatedAliasesMap, $translatedAliasesRelativeMap, $settings, $exclusions, $page_exclusions) {
 							$fullTag = $matches[0];
 							$quote = $matches[2];
 							$href = $matches[3];
 
 							// Check if link should be excluded from rewriting
-							if (gptranslate_should_exclude_link($href, $exclusions)) {
+							if (gptranslate_should_exclude_link($href, $exclusions, $page_exclusions)) {
 								return $fullTag;
 							}
 
@@ -1229,12 +1230,13 @@ add_action ( 'template_redirect', function () {
 				// Replace page links in <a href="..."> tags based on translated aliases
 				if (!empty($translatedAliasesMap) || !empty($translatedAliasesRelativeMap)) {
 					$exclusions = $settings['rewrite_page_links_exclusions'] ?? '';
+					$page_exclusions = $settings['page_exclusions'] ?? '';
 					$linkNodes = $xpath->query('//a[@href]');
 					foreach ($linkNodes as $linkNode) {
 						$href = $linkNode->getAttribute('href');
 
 						// Check if link should be excluded from rewriting
-						if (gptranslate_should_exclude_link($href, $exclusions)) {
+						if (gptranslate_should_exclude_link($href, $exclusions, $page_exclusions)) {
 							continue;
 						}
 
@@ -1933,11 +1935,12 @@ add_action ( 'template_redirect', function () {
 				// Replace page links in <a href="..."> tags based on translated aliases
 				if (!empty($translatedAliasesMap) || !empty($translatedAliasesRelativeMap)) {
 					$exclusions = $settings['rewrite_page_links_exclusions'] ?? '';
+					$page_exclusions = $settings['page_exclusions'] ?? '';
 					foreach ($htmlObj->find('a[href]') as $linkNode) {
 						$href = $linkNode->href;
 
 						// Check if link should be excluded from rewriting
-						if (gptranslate_should_exclude_link($href, $exclusions)) {
+						if (gptranslate_should_exclude_link($href, $exclusions, $page_exclusions)) {
 							continue;
 						}
 
