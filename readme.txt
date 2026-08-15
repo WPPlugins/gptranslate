@@ -3,7 +3,7 @@
 Tags: translate, multilingual, translation, language, localization
 Tested up to: 7.0
 Requires PHP: 7.2
-Stable tag: 2.33.9
+Stable tag: 2.33.10
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -279,6 +279,10 @@ No. The plugin does not stop working and your existing translations remain store
 8. Pricing comparison with other translation plugins
 
 == Changelog ==
+
+= 2.33.10 =
+* DeepSeek translation requests are now always handled fully server-side
+* Fixed: Adding new entries in the Translations editor and saving could silently discard them
 
 = 2.33.9 =
 * Fixed: Meta title translation was skipped entirely whenever it contained a word from the metadata excluded words list, leaving the title untranslated instead of just preserving that word
