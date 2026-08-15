@@ -640,7 +640,7 @@ div.flexbox-container-analysis {
     font-weight: 600;
     padding: 2px 9px;
     border-radius: 10px;
-    max-width: 380px;
+    max-width: 100%;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;

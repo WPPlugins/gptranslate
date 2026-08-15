@@ -255,6 +255,13 @@ if (! is_admin ()) {
 			$lang = strtolower ( $matches [1] );
 			$new_uri = isset ( $matches [2] ) ? $matches [2] : '/';
 			if ($settings ['rewrite_language_url'] == 1 && !$polylangActive) {
+				// Preserve the public URL as requested by the browser before stripping the language prefix.
+				// Covers the case where the alias-lookup hook (priority 1) found no matching translated_alias
+				// and returned early without capturing it, which otherwise makes canonical/hreflang fall back
+				// incorrectly to the default language URL.
+				if (empty($GLOBALS['gptranslate_public_request_uri'])) {
+					$GLOBALS['gptranslate_public_request_uri'] = $uri;
+				}
 				$_SERVER ['REQUEST_URI'] = $subfolder_prefix . $new_uri;
 			}
 
@@ -933,7 +940,7 @@ if (! is_admin ()) {
 		} else {
 			// Fallback: costruiamo l'URL con la lingua corrente
 			$current_lang = defined('GPTRANSLATE_CURRENT_LANG') ? GPTRANSLATE_CURRENT_LANG : '';
-			$default_lang = get_option('gptranslate_default_language', 'en');
+			$default_lang = $settings['language'];
 			
 			if ((empty($current_lang) || $current_lang === $default_lang) && $settings ['omit_prefix_original_language'] == 1) {
 				// Se siamo sulla lingua di default, URL normale
@@ -1017,7 +1024,7 @@ if (! is_admin ()) {
 				}
 
 				$current_lang = GPTRANSLATE_CURRENT_LANG;
-				$default_lang = get_option('gptranslate_default_language', 'en');
+				$default_lang = $settings['language'];
 
 				// Only translate if current language is different from default
 				if ($current_lang === $default_lang) {
@@ -1089,7 +1096,7 @@ if (! is_admin ()) {
 				}
 
 				$current_lang = GPTRANSLATE_CURRENT_LANG;
-				$default_lang = get_option('gptranslate_default_language', 'en');
+				$default_lang = $settings['language'];
 
 				// Only translate if current language is different from default
 				if ($current_lang === $default_lang) {

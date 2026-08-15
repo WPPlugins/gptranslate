@@ -131,12 +131,16 @@ img.gptranslate-plugin-icon {
 	display: none !important;
 }
 
-input[name=pagelink], input[name=translated_alias], div.gptcard {
+input[name=pagelink], input[name=translated_alias] {
 	width: 60%;
 }
 
+div.gptcard {
+	width: 100%;
+}
+
 @media ( max-width : 1024px) {
-	input[name=pagelink], div.gptcard {
+	input[name=pagelink] {
 		width: 100%;
 	}
 }
@@ -406,9 +410,15 @@ button.group-sync span.icon-refresh.icon-working {
 
 /* Textarea */
 .translation-row textarea {
-	width: 198px;
-	height: 60px;
-	resize: both;
+	width: 100%;
+	min-height: 60px;
+	resize: vertical;
+	box-sizing: border-box;
+	transition: min-height 0.2s ease;
+}
+
+div.gptcard.gpt-expanded .translation-row textarea {
+	min-height: 140px;
 }
 
 .translation-row button,
@@ -418,20 +428,88 @@ button.group-sync span.icon-refresh.icon-working {
 
 /* Translation row */
 .translation-row {
-	padding-top: 1rem;
-	margin-top: 1rem;
+	display: grid;
+	grid-template-columns: 1fr 1fr 230px;
+	gap: 8px;
+	align-items: start;
+	padding: 4px 0;
+	margin-top: 6px;
+	border-bottom: 1px solid rgba(0, 0, 0, 0.08);
+	position: relative;
+}
+
+.translation-row div.gpt-col {
+	min-width: 0;
+}
+
+.translation-row div.gpt-col-actions {
+	display: flex;
+	flex-direction: row;
+	flex-wrap: nowrap;
+	gap: 6px;
+	align-items: center;
+	justify-content: flex-end;
+	position: relative;
+}
+
+.translation-row label.gpt-row-label {
+	display: none;
+}
+
+/* Sticky column header above translation rows */
+.gpt-translations-body {
+	position: relative;
+	padding-top: 0;
+}
+
+.gpt-translation-header {
+	display: grid;
+	grid-template-columns: 1fr 1fr 230px;
+	gap: 8px;
+	padding: 6px 0 8px;
+	position: sticky;
+	top: 0;
+	z-index: 5;
+	background: #fff;
+	border-bottom: 2px solid #2271b1;
+	margin-bottom: 6px;
+	font-weight: 600;
+	font-size: 0.8rem;
+	color: #2271b1;
+	text-transform: uppercase;
+	letter-spacing: 0.03em;
+}
+
+.gpt-th {
 	display: flex;
 	align-items: center;
-	column-gap: 10px;
+}
+
+.gpt-th-actions {
+	display: flex;
 	align-items: center;
-	position: relative;
+	justify-content: flex-end;
+}
+
+.gpt-expand-btn {
+	white-space: nowrap;
+}
+
+.gpt-expand-btn:hover {
+	background-color: #135e96;
+}
+
+.gpt-expand-btn.gpt-expanded-active {
+	background-color: #135e96;
 }
 
 .translation-row label.gpt-label.badge {
 	position: absolute;
 	right: 1px;
-	top: 0;
+	top: calc(100% + 4px);
 	font-size: 12px;
+	z-index: 2;
+	white-space: nowrap;
 }
 
 /* Tooltips */

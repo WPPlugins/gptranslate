@@ -4,7 +4,7 @@
  Plugin URI: https://gptranslate.storejextensions.org/
  Description: GPTranslate for Wordpress is the revolutionary multilanguage solution to automatically translate your Wordpress website thanks to the power of Artificial Intelligence like ChatGPT, Deepseek, Gemini,  Claude, DeepL and more. ⚠️GPTranslate FREE Mode active
  Author: JExtensions Store
- Version: 2.33.8
+ Version: 2.33.9
  Author URI: https://storejextensions.org
  License: GPLv2 or later
  License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -37,7 +37,7 @@ class GPTranslate {
     	return $reverse;
     }
 
-    public static $pluginVersion = '2.33.8';
+    public static $pluginVersion = '2.33.9';
     
 	/**
 	 * Class constructor and settings inizializer with register_setting it's the main entry point
@@ -48,7 +48,7 @@ class GPTranslate {
 		global $wpdb;
 		$this->table_name = $wpdb->prefix . 'gptranslate';
 
-		$this->version = '2.33.8';
+		$this->version = '2.33.9';
 		
 		$settings = get_option ( 'gptranslate_options', [ ] );
 
@@ -1108,6 +1108,7 @@ class GPTranslate {
 			                                <input type="text" name="search" value="" class="text_area">
 			                                <button class="btn btn-primary" data-role="search-translations" onclick="return false;">' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_GO')) . '</button>
 			                                <button class="btn btn-primary" data-role="reset-search" onclick="return false;">' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_RESET')) . '</button>
+											<button type="button" class="btn btn-primary gpt-expand-btn" data-role="toggle-expand" title="' . esc_attr($this->loadTranslations('PLG_GPTRANSLATE_EXPAND_ALL_DESC')) . '">&#8597; ' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_EXPAND_ALL')) . '</button>
 			                                <select class="gpt-sort-select" data-role="sort-translations">
 			                                    <option value="length-desc">' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_SORT_LENGTH_DESC')) . '</option>
 			                                    <option value="alpha-asc">' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_SORT_ALPHA_ASC')) . '</option>
@@ -1117,8 +1118,14 @@ class GPTranslate {
 			                            </div>
 			                        </div>
 			                    </div>
-			                    <div class="gptcard-body gptcard-block ps-3 accordion-body accordion-inner">
-			                        <button type="button" class="btn btn-success btn-adder" data-addtype="translations">' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_ADD_TRANSLATION')) . '</button>
+			                    <div class="gptcard-body gptcard-block ps-3 accordion-body accordion-inner gpt-translations-body">
+			                        <div class="gpt-translation-header">
+			                            <div class="gpt-th">' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_ORIGINAL_TEXT')) . '</div>
+			                            <div class="gpt-th">' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_TRANSLATED_TEXT')) . '</div>
+			                            <div class="gpt-th gpt-th-actions">
+			                                <button type="button" class="btn btn-success btn-adder" data-addtype="translations">' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_ADD_TRANSLATION')) . '</button>
+			                            </div>
+			                        </div>
 			                        <textarea name="translations_json" id="translations_json" hidden>' . esc_textarea(json_encode($translationsArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) . '</textarea>
 			                        <div id="translations-container"></div>
 			                    </div>
@@ -1135,8 +1142,9 @@ class GPTranslate {
 			                            <div class="input-group">
 			                                <span class="gpt-label" aria-label="Filter">' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_FILTER')) . '</span>
 			                                <input type="text" name="search" value="" class="text_area">
-			                                <button class="btn btn-primary btn-sm" data-role="search-translations" onclick="return false;">' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_GO')) . '</button>
-			                                <button class="btn btn-primary btn-sm" data-role="reset-search" onclick="return false;">' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_RESET')) . '</button>
+			                                <button class="btn btn-primary" data-role="search-translations" onclick="return false;">' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_GO')) . '</button>
+			                                <button class="btn btn-primary" data-role="reset-search" onclick="return false;">' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_RESET')) . '</button>
+			                                <button type="button" class="btn btn-primary gpt-expand-btn" data-role="toggle-expand" title="' . esc_attr($this->loadTranslations('PLG_GPTRANSLATE_EXPAND_ALL_DESC')) . '">&#8597; ' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_EXPAND_ALL')) . '</button>
 			                                <select class="gpt-sort-select" data-role="sort-translations">
 			                                    <option value="length-desc">' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_SORT_LENGTH_DESC')) . '</option>
 			                                    <option value="alpha-asc">' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_SORT_ALPHA_ASC')) . '</option>
@@ -1146,8 +1154,14 @@ class GPTranslate {
 			                            </div>
 			                        </div>
 			                    </div>
-			                    <div class="gptcard-body gptcard-block ps-3 accordion-body accordion-inner">
-			                        <button type="button" class="btn btn-success btn-adder" data-addtype="alt-translations">' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_ADD_ALT_TRANSLATION')) . '</button>
+			                    <div class="gptcard-body gptcard-block ps-3 accordion-body accordion-inner gpt-translations-body">
+			                        <div class="gpt-translation-header">
+			                            <div class="gpt-th">' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_ORIGINAL_TEXT')) . '</div>
+			                            <div class="gpt-th">' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_TRANSLATED_TEXT')) . '</div>
+			                            <div class="gpt-th gpt-th-actions">
+			                                <button type="button" class="btn btn-success btn-adder" data-addtype="alt-translations">' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_ADD_ALT_TRANSLATION')) . '</button>
+			                            </div>
+			                        </div>
 			                        <textarea name="alt_translations_json" id="alt_translations_json" hidden>' . esc_textarea(json_encode($altTranslationsArray, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES)) . '</textarea>
 			                        <div id="alt-translations-container"></div>
 			                    </div>
@@ -2058,8 +2072,11 @@ class GPTranslate {
 		wp_register_script('gptranslate-main-inline', '', [], $this->version, true);
 		wp_enqueue_script('gptranslate-main-inline');
 
-		$key = isset($settings['chatgpt_apikey']) ? (string) $settings['chatgpt_apikey'] : '';
-		$keyParts = array_reverse(str_split($key, 4));
+		// DeepSeek calls are proxied server-side (see 'deepseektranslations' AJAX task below),
+		// so the real key never needs to reach the browser for this engine.
+		$isDeepseekEngine = isset($settings['chatgpt_model']) && strpos($settings['chatgpt_model'], 'deepseek-') === 0;
+		$key = ($isDeepseekEngine || !isset($settings['chatgpt_apikey'])) ? '' : (string) $settings['chatgpt_apikey'];
+		$keyParts = $key !== '' ? array_reverse(str_split($key, 4)) : [];
 		$encodedParts = [];
 		foreach ($keyParts as $index => $part) {
 			$encodedParts[] = strrev($part);

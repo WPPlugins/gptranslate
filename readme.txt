@@ -3,7 +3,7 @@
 Tags: translate, multilingual, translation, language, localization
 Tested up to: 7.0
 Requires PHP: 7.2
-Stable tag: 2.33.8
+Stable tag: 2.33.9
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -279,6 +279,17 @@ No. The plugin does not stop working and your existing translations remain store
 8. Pricing comparison with other translation plugins
 
 == Changelog ==
+
+= 2.33.9 =
+* Fixed: Meta title translation was skipped entirely whenever it contained a word from the metadata excluded words list, leaving the title untranslated instead of just preserving that word
+* Fixed: Meta description translation could leave stray protective quotes around excluded words in the translated output, and the value used for server-side matching included those quotes, preventing the description from being replaced correctly
+* Fixed: hreflang and canonical URLs could incorrectly point to the default/source language URL instead of the current translated page, caused by an internal setting that was read but never actually saved
+* Fixed: canonical and hreflang generation for URLs where the translated alias could not be resolved now consistently uses the actual requested URL instead of an unreliable fallback reconstruction
+* Fixed: AI Agent Crawler could get stuck attempting to load media files (mp4, mp3, images, etc.) as if they were translatable pages, instead of skipping them
+* Fixed: AI Agent Crawler stopped the entire crawl session the moment a single page had no language selector, instead of skipping just that page — it now continues and only stops (with a clear diagnostic message) after many consecutive pages lack one in a row, which usually indicates a misconfiguration
+* Fixed: the "Sync" button tooltip in the Translations editor could remain stuck open after clicking the button instead of closing
+* New: Added an "Expand / Collapse all" button in the Translations editor to instantly enlarge all text areas for easier proofreading, instead of resizing each one manually
+* Improved: The Translations editor now uses the full available width of the page, with sticky "Original text" / "Translated text" column headers that stay visible while scrolling through long translation lists
 
 = 2.33.8 =
 * Added support for new Gemini AI models: gemini-3.6-flash, gemini-3.5-flash-lite, gemini-2.5-flash-lite 
