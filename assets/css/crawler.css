@@ -640,10 +640,21 @@ div.flexbox-container-analysis {
     font-weight: 600;
     padding: 2px 9px;
     border-radius: 10px;
-    max-width: 100%;
+    max-width: 380px;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+}
+
+.gpt-crawler-status-value.gpt-status-wrap {
+    display: block;
+    flex: 1 1 auto;
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
+    overflow-wrap: break-word;
 }
 
 .gpt-crawler-status-value.gpt-status-page-completed {

@@ -1,16 +1,16 @@
-=== GPTranslate – Multilingual AI Translation for WordPress: Translate Websites with AI Agents ===
+=== GPTranslate – Multilingual AI Translation Agent for WordPress: Translate Your Site with AI ===
 
 Tags: translate, multilingual, translation, language, localization
-Tested up to: 7.0
+Tested up to: 7.2
 Requires PHP: 7.2
-Stable tag: 2.33.10
+Stable tag: 2.36.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Featured by WPTuts. Next-generation AI translation plugin to automatically translate WordPress websites in minutes with multilingual SEO AI Agents.
+Featured by WPTuts. Native AI Translation Agent that automatically translates your site with ChatGPT, Claude, Gemini, Grok, DeepSeek, DeepL and more.
 
 == Description ==
-GPTranslate is the **AI-powered multilingual plugin** that **automatically** translates and indexes your entire WordPress website in minutes — featured by WPTuts and built as a modern solution.
+GPTranslate is the **AI-powered multilingual plugin** that **automatically** translates and indexes your entire WordPress website in minutes, featured by WPTuts and built as a modern solution.
 
 It **automatically translates** your entire WordPress site into any language — pages, posts, menus, WooCommerce and all SEO metadata.
 
@@ -36,13 +36,17 @@ Featured by [WPTuts!](https://wptuts.co.uk/best-wordpress-translation-plugin-gpt
 
 == 🚀 Why Choose GPTranslate? 🚀 ==
 
+* **Native & Self-Hosted:** No external SaaS platform in the loop — GPTranslate runs on your own WordPress install and stores translations in your own database, not in a third-party cloud.
 * **AI Agent Crawler™:** An autonomous system that scans, analyzes, and translates your website automatically.
 * **AI-Powered Translations:** Natural and accurate translations using the power of AI.
 * **Media SRC Localization:** Automatically replace localized `src` URLs for images, iframes and videos using the translations defined in the alt attributes translations list.
 * **Cost-Effective:** Translate for free or save AI credits by storing translations in a database. Reuse existing translations instantly without repeated costs. Get your entire website translated using ChatGPT and DeepSeek for just $2!
 * **Unlimited language translations** — GPTranslate Full version has no usage quotas, no hidden fees. It's a cheap and scalable localization solution compared to competitors.
-* **Multilingual Mastery:** Supports over 100 languages and even reads the page text aloud!
+* **Multilingual Mastery:** Supports over 110 languages and even reads the page text aloud!
 * **Supports all** plugins, themes and page builders including WooCommerce, Elementor, Divi, etc,
+
+== 🔒 Your Site, Your Data, Your Rules — Not a Hosted Cloud Service ==
+Unlike hosted/cloud translation services that route your pages through a third-party SaaS platform, **GPTranslate is a native WordPress plugin** that saves every translation directly in **your own WordPress database, on your own server**, fully exportable and editable with no external cloud lock-in and no forced subscription to keep your work — and you're always free to choose your own AI provider (ChatGPT, Gemini, Claude, Grok, DeepSeek, DeepL, Google Cloud Translation or the free Google AI engine).
 
 🚀 [Try GPTranslate](https://gptranslate.storejextensions.org) and install the FREE version or download the [unlimited FULL version](https://storejextensions.org/index.php?option=com_easycommerce&action=addtocart&idProdotto=230&edtprodcode=gptranslate&edtshorttext=GPTranslate&edtqty=1&edtoption=dcaf021c0be977d2ab57c0d9b66aa765&Itemid=103) 🚀
 
@@ -89,8 +93,8 @@ Unlimited & fully free
 📌 Managed API Service (Optional)
 For users who prefer a fully hands-off experience, we also offer an optional managed service where we provide a ready-to-use AI API key. No setup, no external accounts required. Contact our office for a personalized plan
 
-📌 Database Storage
-Save translations to optimize costs and refine text as needed
+📌 Database Storage — On Your Own Server
+Translations are saved directly in your WordPress database — not in a third-party hosted cloud — to optimize costs, refine text as needed, and keep full ownership and portability of your translated content
 
 📌 Manage Translations
 Easily add, delete, and edit each translated piece of text, and also to set different images for each language version
@@ -134,8 +138,8 @@ Easily export all translations in CSV or industry-standard XLIFF format, so prof
 📌 Customizable Style
 Easily customize widget style through simple settings
 
-📌 GDPR compliance
-GPTranslate is cookie-free and compliant with privacy laws and GDPR, so there is no need to ask any consent to users
+📌 GDPR compliance & Privacy by Design
+GPTranslate is cookie-free and compliant with privacy laws and GDPR, so there is no need to ask any consent to users. Translations are stored on your own server, not exported to a third-party hosted platform, giving you direct control over where your translated content resides
 
 🌐 Experience the Future of Website Translation with GPTranslate! 🌐
 
@@ -279,6 +283,148 @@ No. The plugin does not stop working and your existing translations remain store
 8. Pricing comparison with other translation plugins
 
 == Changelog ==
+
+= 2.36.2 =
+* Addition: new OpenAI models GPT-6.2 Astra, GPT-6.2 Sol and GPT-6.3 Astra
+* Addition: new Claude models Claude Sonnet 5.5, Claude Sonnet 5.6 and Claude Opus 5.6
+* Addition: new Google AI model Gemini Helium
+
+= 2.36.1 =
+* Addition: new "Block browser translation" setting, disabled by default: the browser is asked not to translate the pages, so that its translated texts are not read and stored as translations
+* Fixed: with the incremental translation enabled, the crawler could change language while the new texts of the previous one were still being translated, so texts and URLs of a language could be stored in the record of another one; the crawler now waits for the end of the incremental translation
+* Fixed: when the language is changed while a translation is still running in background, the previous translation is now cancelled and can no longer write its texts in the new language
+* Fixed: the automatic crawl of a page after its publication stopped without translating it
+* Fixed: with the "Case insensitive text matching" option of the incremental translation enabled, the new texts with uppercase letters were never stored and the whole page was sent again to the translation engine every time
+* Fixed: the texts excluded from the incremental translation (e.g. visit counters) were sent to the translation engine anyway at every crawl, and the result was then discarded
+* Fixed: the same language could be translated twice at the same time (e.g. the automatic translation at page load followed by the crawler or by a click on that language), so texts already translated could be stored as original texts
+* Fixed: after closing the progress popup, the next language chosen could be left unsaved with the popup stuck on the page, or stored with texts of the previous language
+
+= 2.36 =
+* Addition: new "Disable Google AI calls" setting, disabled by default: when an AI translation engine is selected, Google AI is never called, not even as a fallback for the texts not translated by the engine or for the metadata; the texts left untranslated stay in the original language and are not stored
+* Fixed: the meta description stored with the page translations is now reused also by the client-side translation, instead of being sent again to the translation engine at every page view
+* Fixed: the "Gemini 3.1 Pro Preview" model was not shown as selected in the settings after saving
+* Change: updated the list of Gemini models: removed Gemini 2.5 Flash, Gemini 2.5 Pro and Gemini 2.5 Flash Lite, shut down or deprecated by Google, and added Gemini 4 Neon
+* Security: fixed unauthenticated stored XSS (CVE-2026-142484), a bypass of the fix for CVE-2026-103309: HTML encoded as entities (e.g. &lt;img onerror&gt;) sent to the public storetranslations endpoint was turned into a live tag when the server-side translation decoded the entities of the page. The translation values are now cleaned when they are stored and again when they are rendered, so the records saved before the fix are neutralized too, and the decoding of the page entities never turns &lt;, &gt;, &amp; or quotes back into markup. Reported by Scudent Hulu via Wordfence
+
+= 2.35 =
+* Addition: the language switcher now links to the real URL of the page in each language (translated alias included, the same URLs of the hreflang tags), so the languages are real links that can be opened in a new tab and followed by crawlers; the click still changes the language through the script, and Ctrl, Cmd, Shift and middle clicks open the link normally
+* Addition: a hidden list of links to the page in every language is added next to the language switcher, so crawlers that do not run JavaScript can discover the translated pages; it is ignored by the server-side translation and by the page link rewriting
+* Addition: new "Ignored query string parameters" setting: a list of query string parameters that never identify a different page (e.g. ref, tab-*; a final * matches every parameter starting with that name). Only these parameters are removed from the page link, the other ones are kept
+* Addition: new "Ignored URL fragments (#hash)" setting: a list of URL fragments (the part after #) that never identify a different page, so the page opened with one of them gets the same translation as the page without it. Empty by default
+* Addition: new "Keep the query string in hreflang URLs" setting, disabled by default: the hreflang tags and the language links of the switcher keep the query string of the page (without the ignored parameters)
+* Addition: new "Page cache compatibility" setting, disabled by default: for sites served by a page cache (LiteSpeed Cache, WP Rocket, a CDN) the translations are saved with a fresh security token, so they are not rejected when the nonce printed in a cached page has expired
+* Addition: the text reader can now be shown as a separate widget, with its own position and an optional "Listen" / "Stop" label; the label follows the language of the page also when the plugin has no language file for it, because it is translated by GPTranslate together with the texts of the page
+* Addition: new alternative flags for the language switcher: USA/UK for English and Spain/Mexico for Spanish
+* Addition: "Remove inner formatting tags" has a new "Placeholders" option: links and formatted text inside a sentence are sent to the translation engine as numbered markers (e.g. [[1]]) so the whole sentence is translated in context and the tags are put back in the right place; invalid markers are never applied and no link is removed. The default value is unchanged
+* Fixed: translation keys made only of spaces (including &nbsp; and zero-width spaces) are now ignored when stored, read and compared, so they no longer cause repeated "???" characters on some pages
+* Fixed: server-side translation (regex method) now leaves a text without a translation exactly as it was, instead of normalizing it (quotes, &amp;), and keeps the whitespace and indentation around translated texts, so the HTML of translated pages stays readable
+* Fixed: server-side translation (regex method) no longer touches img, iframe, video, links and forms whose attributes contain another tag, such as a LiteSpeed <esi:include>
+* Fixed: translated alt, title and meta description values containing an apostrophe or text like "$5" or "$10" were cut or lost part of the text; they are now written exactly as translated
+* Fixed: with the SimpleHTMLDOM engine, a translation that contains its own original text (e.g. "iPhone" translated as "iPhone-IT") was applied repeatedly (iPhone-IT-IT-IT)
+* Fixed: spaces before and after links and formatted text are no longer lost when translations are applied from the stored record, which could glue words together
+* Fixed: after changing language from the language switcher on a server-side translated page, the browser Back button no longer opens a wrong URL (404): the page being left keeps its own URL in the history
+* Fixed: inline language switcher with a dropdown opening upwards: the options now open above the selector, as wide as the longest language, instead of covering it
+* Fixed: pages that return an error status (404 and similar) no longer output canonical and hreflang tags pointing to URLs that do not exist
+* Fixed: partial translation of a text now replaces the original text only as a whole word (e.g. "Home" is not replaced inside "Homepage"), and never on a text that is already a stored translation, avoiding translated words being translated again
+* Fixed: server-side partial translation now also works in Chinese, Japanese, Korean and Thai, where words are not separated by spaces and the previous word-boundary check blocked it
+* Fixed: on a page already translated by the server, the meta description was sent again to the translation engine as if it were the original text, which could replace it with a wrong translation (often in the original language) and cost one translation request per page view; it is now left as the server wrote it and copied to og:description and twitter:description
+* Improvement: faster server-side translation with the regex method on pages with many stored translations: the translation expressions are prepared once per page instead of once for every text segment
+* Improvement: the hreflang tags and the links of the language switcher now come from a single function, so they always point to the same URLs
+* Improvement: a page opened at the URL of a language (e.g. /fr/page) is now shown in that language even if the visitor had previously chosen another one; URLs without a language code are not affected (only with the language URL rewriting enabled)
+* Improvement: the hreflang tags now start with x-default (the original language), which is easier to read in the page source; the order has no effect on search engines
+* Improvement: with "Translate placeholders" enabled, the placeholders of the form fields are now saved with the page like the alt attributes of images and translated server-side from the stored translations; the fields already translated by the server are no longer sent again to the translation engine at every page view
+* Fixed: translated URL aliases of pages opened with parameters (e.g. ?class=boats) are now stored and served correctly, and the redirect to the translated alias keeps the query string
+* Fixed: the redirect of a URL without the language prefix no longer starts a PHP session, so no PHPSESSID cookie or no-cache headers are sent on public pages, which restores the LiteSpeed Cache hits
+* Improvement: the most common tracking parameters (utm_*, gclid, fbclid, msclkid, gad_source, _ga and similar) are now always ignored when the page link is matched, so a page opened from an advertisement is served translated like the page without them
+* Improvement: the "Strip server query string" setting is now case-insensitive and accepts a final * to match parameters by prefix
+* Improvement: pages excluded by the link rewriting exclusions are never translated and are redirected to the default language URL; the crawler now skips them too, and the page exclusions are merged into the crawler exclusions
+* Improvement: when a translated alias is saved for the first time, the original page is purged from the LiteSpeed cache
+* Fixed: server-side translation now translates texts saved with HTML entities (e.g. Andr&eacute;s instead of the accented letter): when the text is not found as it is, the version with the entities decoded is searched and the translation is encoded back for the HTML
+* Fixed: dictionary words with a fixed translation (e.g. "Random Events" translated as "Eventi casuali") are now replaced by the server straight away, instead of being shown in the original language until the page is loaded
+* Fixed: a dictionary row with several comma-separated terms (e.g. "News,Vehicles" translated as "Notizie,Veicoli") now applies each translation by position also in translated URL aliases and in metadata (title, description), instead of the whole translation field
+* Security: fixed unauthenticated stored XSS (CVE-2026-124248) in the SimpleHTMLDOM server-side translation engine, where text written in a page (for example in a comment) could imitate the internal placeholder keys of the HTML parser and break out of an HTML attribute. The placeholder keys now contain a random value generated for every page, and the values restored into attributes are escaped. An endless loop of the parser on an unknown placeholder key is fixed too. Reported by Santh
+
+= 2.34.17 =
+* Addition: new "Change language by redirecting to the language URL" setting: selecting a language from the language switcher redirects to the real URL of that language (e.g. /it/page) instead of translating the page in place. Requires the URL rewriting
+* Fixed: dictionary replacements of one language pair (e.g. English to French) could leak into the translations and the stored records of another language pair (e.g. English to Italian), especially when the crawler translated several languages in sequence
+* Fixed: the dictionary is now case-sensitive everywhere, client-side and server-side, so entries that differ only by case (e.g. "SELL" and "Sell") keep their own translation instead of collapsing into the first one
+* Fixed: with the "Apply dictionary to URL aliases" option, a dictionary entry with several comma-separated words used the whole translation field (e.g. "VENDI,Vendi") instead of the translation in the same position, producing wrong URL aliases and meta titles
+* Fixed: texts already translated server-side that contained excluded words could be resent to translation on the client side, showing temporary placeholders and losing the uppercase letters of the original text
+* Improvement: the flatten of inner formatting tags is now selective: a formatting tag that is the only content of its parent or spans a whole line (e.g. <h4><b>Support</b></h4> or <strong>EVERY BID</strong><br>DRIVES A DREAM) is kept, preserving the styling of the translated text without changing the stored translations
+
+= 2.34.16 =
+* Addition: native Yoast SEO integration - og:url, canonical, title and meta description are now translated server-side, and the JSON-LD schema graph (url, inLanguage, description) is corrected for all translated pages, including the homepage
+* Improvement: pure numeric text nodes (e.g. "19", "2026", "100%") are now excluded from translation by default, since they carry no linguistic content
+
+= 2.34.15 =
+* Fixed: Chinese Traditional (zt) generated an invalid hreflang="zt" tag; it now correctly emits hreflang="zh-Hant" as per Google's hreflang specification
+* Fixed: Chinese Traditional (zt) failed to translate with the DeepL provider because the internal code "zt" was sent to the DeepL API instead of the required "ZH-HANT"; the mapping is now applied automatically
+
+= 2.34.14 =
+* Security: fixed attribute-context XSS bypass in DOMDocument and SimpleHTMLDOM engines where a whole-page html_entity_decode() call after saveHTML()/save() was decoding &quot; and &#039; back into literal quotes, negating the esc_attr() escaping applied in 2.34.13. Changed ENT_QUOTES to ENT_NOQUOTES so UTF-8 character entities are still decoded but quote entities are preserved. Reported by Guntur Wahyu Ramadhan via WPScan
+
+= 2.34.13 =
+* Security: fixed attribute-context XSS in the DOMDocument rendering engine where alt/title/src/meta-content values were passed to setAttribute() without prior escaping. PHP DOMDocument saveHTML() does not reliably encode double quotes in attribute values; esc_attr() is now applied before every setAttribute() call for translated values. Reported by Guntur Wahyu Ramadhan via WPScan
+
+= 2.34.12 =
+* Security: fixed attribute-context XSS where alt/title/src translation values were substituted into HTML attributes without esc_attr(), allowing attribute injection via quote characters. esc_attr() is now applied in all three rendering engines (regex, DOMDocument, SimpleHTMLDOM) and the incremental engine. Reported by Guntur Wahyu Ramadhan via WPScan
+
+= 2.34.11 =
+* Security: fixed stored XSS where translation values were not sanitised before being written to the database or substituted into page HTML. HTML tags are now stripped from all translation values at both storage and output. Reported by Guntur Wahyu Ramadhan via WPScan
+
+= 2.34.10 =
+* Fixed: Chinese Traditional (zt) not translating when a custom URL prefix is configured for it on Google AI
+
+= 2.34.9 =
+* Fixed dictionary language matching with custom prefixes
+* Added new models for Claude provider 
+
+= 2.34.8 =
+* Changed: visiting a nonexistent page in another language created a translation record and added the URL to the sitemap even though the page returned a 404. GPTranslate now skips translation entirely on 404 pages by default. A new "Translate 404 pages" setting lets you opt back in if you specifically want your 404 page translated too
+* Added: new "Include pages without a translated alias in sitemap" setting. By default the sitemap only lists pages with a translated URL alias (requires "Rewrite URL alias for translated pages"); enabling this also includes translated pages that don't have an alias yet, using the original URL with just the language prefix instead
+
+= 2.34.7 =
+* Enhanced security system for the AI provider API key: translation requests for every engine (ChatGPT, Claude, Gemini, Grok, DeepSeek, DeepL, Google Cloud Translation) are now always routed through your own server instead of the visitor's browser
+* Removed: the "Request mode" (client-side/server-side) option, since every engine now always uses the safer server-side method described above
+* Fixed: with some newer Claude models, translation requests could silently fall back to Google Translate instead of using Claude. Extended thinking is now explicitly disabled for translation requests and the response is parsed correctly regardless of its position in the reply
+* Added support for Grok 4.6 model
+* Added support for Gemini 3.8 Flash model
+* Fixed: the "og:url" meta tag (used by social media and some SEO plugins) kept pointing to the original-language URL on translated pages instead of the translated one. It's now corrected to the translated canonical URL, both server-side and client-side
+
+= 2.34.6 =
+* Fixed: on the Translations list page, the "Crawler" button stopped responding after certain actions (e.g. toggling a translation's published state)
+
+= 2.34.5 =
+* Added: The AI Agent Crawler now automatically pauses the crawl and shows an explanatory message if translation keeps failing on several pages in a row (e.g. due to a rate limit, quota, or API key issue), instead of continuing to process the remaining pages ineffectively
+* Added: New "Request mode" option to choose whether translation requests are made client-side (default, best performance) or server-side (routed through your own server)
+* Improved: Default "Crawler timeout" increased from 30 to 60 seconds, reducing false-positive stops caused by slower AI responses
+* Fixed: In rare cases, if the translation engine returned no usable result for a URL slug segment, the translated alias could end up missing that segment entirely, collapsing to just the language root instead of a proper localized URL. The original segment is now used as a safe fallback instead
+
+= 2.34.4 =
+* Fixed: If the translation service failed, timed out, or was rate-limited, GPTranslate could save an empty translation record for the page, permanently marking it as "already translated" and preventing any future automatic retry. The page now correctly stays untranslated and is retried on a later visit or crawl instead
+* Added support to ChatGPT 6 Astra
+
+= 2.34.3 =
+* Improved: The Dictionary table in Settings now has search filters (text, original language, translated language), new entries are added on top instead of at the bottom, and the table spans the full page width
+* Fixed: A page with no translated URL alias could get its link rewritten to a broken "https://" href instead of being left pointing to its normal (untranslated) URL
+* Fixed: Removing the last row in the Dictionary table could leave its tooltip visibly stuck on screen
+
+= 2.34.2 =
+* New: Optional setting to automatically 301 redirect from the original-language URL slug to the translated alias when both are requested under a translated language prefix, preventing duplicate indexing of the same page by search engines
+
+= 2.34.1 =
+* Fixed: Server-side translation could remain switched off indefinitely if a crawl (manual or auto-crawl-on-publish) was interrupted before it finished — it now automatically re-enables itself if left disabled for longer than a crawl should reasonably take
+* Fixed: A PHP fatal error ("Cannot redeclare function") could occur with server-side translation enabled on sites where a theme or plugin (e.g. MasterStudy LMS Course Player) triggers WordPress's template_redirect action more than once on the same page load
+
+= 2.34 =
+* Improved: Reworked how incremental translation recognizes already-translated content, significantly reducing unnecessary AI translation requests on page load for sites with excluded words and a translation dictionary
+* New: The "Sync" button in the Translations editor can now also be used on newly-added translations, and propagates them to every page that needs them — not only pages that already had a (possibly incorrect) translation for that text
+* Improved: Clarified the dictionary feature's help text in the settings page
+* Fixed: Case sensitivity handling for excluded words is now consistent between client and server, preventing already-translated paragraphs from being needlessly resent for translation
+* Fixed: Leftover translation placeholders could occasionally remain visible on the page instead of being replaced with the final translated text
+* Fixed: An excluded word could be sent to the AI translation engine even though it was fully covered by the exclusion list, particularly when it was part of a longer excluded phrase (e.g. a street name and its house number)
+* Fixed: A dictionary-translated phrase could be endlessly resent for translation on every page load instead of being recognized as already handled
+* Fixed: Composing a sentence from multiple already-known translated parts could occasionally glue two words together without a space
 
 = 2.33.10 =
 * DeepSeek translation requests are now always handled fully server-side

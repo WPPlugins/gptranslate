@@ -128,13 +128,13 @@ class GPTranslate_Optimizer_Compat {
 		// Layer 2: distinctive JS variable names present in the inline scripts
 		'gptServerSideLink',
 		'gptServerSideLightLink',
-		'gptApiKey',
+		'gptRestSecret',
 		'gptAjaxSecret',
 		'gptLiveSite',
 		'gptStorage',
 		'gptranslateSettings',
 		'PLG_GPTRANSLATE_TRANSLATING',
-		'chatgptApiKey',
+		'chatgptApiKeyConfigured',
 		'chatgptWordsLeafnodesExcludedByLanguage',
 	];
 
@@ -743,7 +743,7 @@ class GPTranslate_Optimizer_Compat {
 				$script_content = $matches[1][ $key ][0];
 				// Extract the id attribute to preserve it in backup
 				if ( preg_match( '/\bid=["\']([^"\']*)["\']/', $full_tag, $id_match ) ) {
-					$inline_scripts[] = '<script type="text/javascript" id="' . esc_attr( $id_match[1] ) . '-backup">' . $script_content . '</script>';
+					$inline_scripts[] = '<script type="text/javascript" data-cfasync="false" data-no-rocketlazyload="1" data-no-defer="1" data-no-minify="1" data-no-optimize="1" data-nitro-exclude id="' . esc_attr( $id_match[1] ) . '-backup">' . $script_content . '</script>';
 				}
 			}
 

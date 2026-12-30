@@ -2,9 +2,9 @@
 /*
  Plugin Name: GPTranslate
  Plugin URI: https://gptranslate.storejextensions.org/
- Description: GPTranslate for Wordpress is the revolutionary multilanguage solution to automatically translate your Wordpress website thanks to the power of Artificial Intelligence like ChatGPT, Deepseek, Gemini,  Claude, DeepL and more. ⚠️GPTranslate FREE Mode active
+ Description: GPTranslate for Wordpress is the revolutionary multilanguage solution to automatically translate your Wordpress website thanks to the power of Artificial Intelligence like ChatGPT, Deepseek, Gemini,  Claude, DeepL and more. GPTranslate FREE installed. GPTranslate Free: ready to translate.
  Author: JExtensions Store
- Version: 2.33.10
+ Version: 2.36.2
  Author URI: https://storejextensions.org
  License: GPLv2 or later
  License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -18,7 +18,42 @@ class GPTranslate {
     private static $instance = null;
     private $table_name;
     private $version;
-    
+
+    /**
+     * How long (in seconds) server-side translation can stay disabled by a crawl
+     * before it is considered stuck (crawl interrupted/tab closed) and self-heals.
+     */
+    const SERVERSIDE_TRANSLATIONS_SELFHEAL_SECONDS = 900;
+
+    /**
+     * Re-enables serverside_translations directly in the plugin options when a crawl
+     * (manual or auto-crawl-on-publish) has left it disabled for longer than
+     * SERVERSIDE_TRANSLATIONS_SELFHEAL_SECONDS without ever calling the restore step.
+     *
+     * @param array $settings Current plugin options (already loaded for this request)
+     * @return array Updated settings, reflecting the re-enabled state
+     */
+    private function reenable_serverside_translations_after_stale_crawl($settings) {
+    	$option_name = 'gptranslate_options';
+    	$options = get_option($option_name, array());
+    	if (!is_array($options)) {
+    		$options = array();
+    	}
+    	
+    	$options['serverside_translations'] = '1';
+    	update_option($option_name, $options);
+    	
+    	// The crawl-disabled timestamp lives in its own dedicated option (not inside
+    	// gptranslate_options), so it can't be wiped out if the admin saves the settings
+    	// form while a crawl is running.
+    	delete_option('gptranslate_serverside_disabled_at');
+    	
+    	// Update the in-memory copy too, so the current page load already benefits from the self-heal
+    	$settings['serverside_translations'] = '1';
+    	
+    	return $settings;
+    }
+
     private function isSelected($current, $value) {
     	return selected($current, $value, false);
     }
@@ -37,7 +72,7 @@ class GPTranslate {
     	return $reverse;
     }
 
-    public static $pluginVersion = '2.33.10';
+    public static $pluginVersion = '2.36.2';
     
 	/**
 	 * Class constructor and settings inizializer with register_setting it's the main entry point
@@ -48,7 +83,7 @@ class GPTranslate {
 		global $wpdb;
 		$this->table_name = $wpdb->prefix . 'gptranslate';
 
-		$this->version = '2.33.10';
+		$this->version = '2.36.2';
 		
 		$settings = get_option ( 'gptranslate_options', [ ] );
 
@@ -253,9 +288,23 @@ class GPTranslate {
 		
 		if ( isset($settings ['serverside_translations']) && $settings ['serverside_translations'] == 1 ) {
 			require_once plugin_dir_path(__FILE__) . 'serverside-translations.php';
+		} else {
+			// Self-heal: if the crawler (manual or auto-crawl-on-publish) left server-side
+			// translation disabled and never got to restore it (tab closed, JS error,
+			// navigation interrupted), don't leave the site serving untranslated content forever.
+			$disabled_at = (int) get_option('gptranslate_serverside_disabled_at', 0);
+			$selfheal_seconds = isset($settings['serverside_translations_selfheal_seconds']) && $settings['serverside_translations_selfheal_seconds'] !== ''
+					? (int) $settings['serverside_translations_selfheal_seconds']
+					: self::SERVERSIDE_TRANSLATIONS_SELFHEAL_SECONDS;
+					if ($disabled_at > 0 && (time() - $disabled_at) > $selfheal_seconds) {
+						$settings = $this->reenable_serverside_translations_after_stale_crawl($settings);
+						if ( isset($settings ['serverside_translations']) && $settings ['serverside_translations'] == 1 ) {
+							require_once plugin_dir_path(__FILE__) . 'serverside-translations.php';
+						}
+					}
 		}
 		
-		register_activation_hook ( __FILE__, [ 
+		register_activation_hook ( __FILE__, [
 				$this,
 				'activate_plugin'
 		] );
@@ -474,7 +523,7 @@ class GPTranslate {
         		'google_translate_engine' => '1',
         		'google_translate_method' => '0',
         		'chatgpt_apikey' => '',
-        		'chatgpt_model' => 'gpt-3.5-turbo',
+        		'chatgpt_model' => 'gpt-5.6-sol',
         		'chatgpt_request_message' => "Compile this JSON object key-value pairs adding the translation into '{{target}}' language to the empty value from the original '{{source}}' language of the key and return me only a parsable JSON object without any surrounding characters, preserve and return in the JSON object the key in the original '{{source}}' language within double quotes: '{{translations}}'. Pay attention to not skip any key and translate all keys. Return only a parsable JSON object with no surrounding text, explanations, or markdown formatting. Ensure the response is valid JSON and can be parsed directly.",
         		'chatgpt_request_conversation_mode' => 'user',
         		'language' => 'en',
@@ -492,19 +541,25 @@ class GPTranslate {
         		'serverside_translations_language_switching_mode' => 'url',
         		'serverside_translations_ignore_querystring' => '0',
         		'serverside_translations_strip_querystring_params' => '',
+        		'ignored_query_params' => '',
+        		'ignored_url_fragments' => '',
+        		'hreflang_keep_query' => '0',
         		'serverside_translations_urlencode_space' => '0',
+        		'serverside_translations_selfheal_seconds' => '900',
         		'css_selector_serverside_leafnodes_excluded' => '',
         		'detect_current_language' => '0',
         		'detect_default_language' => '0',
         		'rewrite_language_url' => '0',
         		'rewrite_language_alias' => '0',
         		'rewrite_language_alias_original_language' => '0',
+        		'redirect_alias_to_translated' => '0',
         		'rewrite_page_links' => '0',
         		'rewrite_page_links_exclusions' => '',
         		'rewrite_form_actions' => '0',
         		'transliterate_urls' => '0',
         		'force_ascii_url_aliases' => '0',
         		'omit_prefix_original_language' => '0',
+        		'language_switch_redirect' => '0',
         		'excluded_alias_slugs' => '',
         		'custom_url_prefixes' => '',
         		'rewrite_default_language_url' => '0',
@@ -522,6 +577,8 @@ class GPTranslate {
         		'translate_titles' => '0',
         		'translate_values' => '0',
         		'metadata_chosen_engine' => '0',
+        		'disable_google_ai' => '0',
+        		'disable_browser_translation' => '0',
         		'metadata_words_leafnodes_excluded' => '',
         		'default_language_first' => '0',
         		'css_selector_leafnodes_excluded' => 'a.nturl,.gt-lang-code',
@@ -532,11 +589,14 @@ class GPTranslate {
         		'flatten_inner_formatting_tags_to_remove' => 'span,b,strong,i,em,u,font',
         		'wrap_excluded_words' => '0',
         		'apply_dictionary_to_aliases' => '0',
-        		'crawler_timeout' => '30',
+        		'crawler_timeout' => '60',
         		'crawler_exclusions' => '',
         		'crawler_skip_translated' => '0',
+        		'crawler_no_switcher_autostop' => '1',
         		'page_exclusions' => '',
         		'page_inclusions' => '',
+        		'translate_404_pages' => '0',
+        		'sitemap_include_untranslated_alias' => '0',
         		'chatgpt_gtranslate_request_delay' => '0',
         		'initial_translation_delay' => '0',
         		'realtime_translations' => '0',
@@ -548,6 +608,7 @@ class GPTranslate {
         		'realtime_translations_retrigger_scope_selector' => '',
         		'translations_export_format' => '.csv',
         		'ignore_querystring' => '0',
+        		'page_cache_compat' => '0',
         		'enable_indexer' => '0',
         		'lightweight_ajax_endpoint' => '0',
         		'storage_type' => 'session',
@@ -583,6 +644,8 @@ class GPTranslate {
         		'enable_modal' => '0',
         		'equal_widths' => '0',
         		'reader_button_position' => 'top',
+        		'reader_widget_position' => 'same',
+        		'reader_show_label' => '1',
         		'widget_max_height' => '260',
         		'wrapper_selector' => '.gptranslate_wrapper',
         		'draggable_widget' => '0',
@@ -638,6 +701,9 @@ class GPTranslate {
     	echo '<script>
 				    const PLG_GPTRANSLATE_MOVE = "' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_MOVE')) . '";
 				    const PLG_GPTRANSLATE_REMOVE = "' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_REMOVE')) . '";
+					const PLG_GPTRANSLATE_ALL_LANGUAGES = "' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_ALL_LANGUAGES')) . '";
+					const PLG_GPTRANSLATE_DICTIONARY_FILTER_ORIGINAL_LANGUAGE = "' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_DICTIONARY_FILTER_ORIGINAL_LANGUAGE')) . '";
+					const PLG_GPTRANSLATE_DICTIONARY_FILTER_TARGET_LANGUAGE = "' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_DICTIONARY_FILTER_TARGET_LANGUAGE')) . '";
 				</script>';
     }
     
@@ -645,7 +711,7 @@ class GPTranslate {
     	$options = get_option('gptranslate_options', []);
     	$currentLanguage = isset($options['language']) ? (string)$options['language'] : 'en';
     	$currentEngine = isset($options['google_translate_engine']) ? (string)$options['google_translate_engine'] : '1';
-    	$currentModel = isset($options['chatgpt_model']) ? (string)$options['chatgpt_model'] : 'gpt-5.5';
+    	$currentModel = isset($options['chatgpt_model']) ? (string)$options['chatgpt_model'] : 'gpt-5.6-sol';
     	$currentApiKey = isset($options['chatgpt_apikey']) ? (string)$options['chatgpt_apikey'] : '';
     	$currentServerside = isset($options['serverside_translations']) ? (string)$options['serverside_translations'] : '0';
     	$currentServersideMethod = isset($options['serverside_translations_method']) ? (string)$options['serverside_translations_method'] : 'regex';
@@ -816,27 +882,49 @@ class GPTranslate {
 									<option value="gpt-5.6-sol" <?php selected($currentModel, 'gpt-5.6-sol'); ?>>GPT-5.6 Sol</option>
 									<option value="gpt-5.6-terra" <?php selected($currentModel, 'gpt-5.6-terra'); ?>>GPT-5.6 Terra</option>
 									<option value="gpt-5.6-luna" <?php selected($currentModel, 'gpt-5.6-luna'); ?>>GPT-5.6 Luna</option>
+									<option value="gpt-6-astra" <?php selected($currentModel, 'gpt-6-astra'); ?>>GPT-6 Astra</option>
+									<option value="gpt-6-luna" <?php selected($currentModel, 'gpt-6-luna'); ?>>GPT-6 Luna</option>
+									<option value="gpt-6.1-sol" <?php selected($currentModel, 'gpt-6.1-sol'); ?>>GPT-6.1 Sol</option>
+									<option value="gpt-6.1-terra" <?php selected($currentModel, 'gpt-6.1-terra'); ?>>GPT-6.1 Terra</option>
+									<option value="gpt-6.2-astra" <?php selected($currentModel, 'gpt-6.2-astra'); ?>>GPT-6.2 Astra</option>
+									<option value="gpt-6.2-sol" <?php selected($currentModel, 'gpt-6.2-sol'); ?>>GPT-6.2 Sol</option>
+									<option value="gpt-6.3-astra" <?php selected($currentModel, 'gpt-6.3-astra'); ?>>GPT-6.3 Astra</option>
 									<option value="deepseek-chat" <?php selected($currentModel, 'deepseek-chat'); ?>>DeepSeek Chat</option>
-									<option value="gemini-2.5-flash" <?php selected($currentModel, 'gemini-2.5-flash'); ?>>Gemini 2.5 Flash</option>
-									<option value="gemini-2.5-pro" <?php selected($currentModel, 'gemini-2.5-pro'); ?>>Gemini 2.5 Pro</option>
-									<option value="gemini-2.5-flash-lite" <?php selected($currentModel, 'gemini-2.5-flash-lite'); ?>>Gemini 2.5 Flash Lite</option>
+									<option value="deepseek-flash" <?php selected($currentModel, 'deepseek-flash'); ?>>DeepSeek Flash</option>
+									<option value="deepseek-v4-pro" <?php selected($currentModel, 'deepseek-v4-pro'); ?>>DeepSeek V4 Pro</option>
 									<option value="gemini-3-flash-preview" <?php selected($currentModel, 'gemini-3-flash-preview'); ?>>Gemini 3.1 Flash Preview</option>
 									<option value="gemini-3.1-flash-lite" <?php selected($currentModel, 'gemini-3.1-flash-lite'); ?>>Gemini 3.1 Flash Lite</option>
 									<option value="gemini-3.1-pro-preview" <?php selected($currentModel, 'gemini-3.1-pro-preview'); ?>>Gemini 3.1 Pro Preview</option>
 									<option value="gemini-3.5-flash" <?php selected($currentModel, 'gemini-3.5-flash'); ?>>Gemini 3.5 Flash</option>
 									<option value="gemini-3.5-flash-lite" <?php selected($currentModel, 'gemini-3.5-flash-lite'); ?>>Gemini 3.5 Flash Lite</option>
 									<option value="gemini-3.6-flash" <?php selected($currentModel, 'gemini-3.6-flash'); ?>>Gemini 3.6 Flash</option>
+									<option value="gemini-3.7-flash" <?php selected($currentModel, 'gemini-3.7-flash'); ?>>Gemini 3.7 Flash</option>
+									<option value="gemini-3.8-flash" <?php selected($currentModel, 'gemini-3.8-flash'); ?>>Gemini 3.8 Flash</option>
+									<option value="gemini-4-hydrogen" <?php selected($currentModel, 'gemini-4-hydrogen'); ?>>Gemini 4 Hydrogen</option>
+									<option value="gemini-4-neon" <?php selected($currentModel, 'gemini-4-neon'); ?>>Gemini 4 Neon</option>
+									<option value="gemini-4-carbon" <?php selected($currentModel, 'gemini-4-carbon'); ?>>Gemini 4 Carbon</option>
+									<option value="gemini-helium" <?php selected($currentModel, 'gemini-helium'); ?>>Gemini Helium</option>
 									<option value="claude-sonnet-4-5" <?php selected($currentModel, 'claude-sonnet-4-5'); ?>>Claude Sonnet 4.5</option>
 									<option value="claude-sonnet-4-6" <?php selected($currentModel, 'claude-sonnet-4-6'); ?>>Claude Sonnet 4.6</option>
 									<option value="claude-sonnet-5" <?php selected($currentModel, 'claude-sonnet-5'); ?>>Claude Sonnet 5</option>
+									<option value="claude-sonnet-5-5" <?php selected($currentModel, 'claude-sonnet-5-5'); ?>>Claude Sonnet 5.5</option>
+									<option value="claude-sonnet-5-6" <?php selected($currentModel, 'claude-sonnet-5-6'); ?>>Claude Sonnet 5.6</option>
 									<option value="claude-haiku-4-5" <?php selected($currentModel, 'claude-haiku-4-5'); ?>>Claude Haiku 4.5</option>
+									<option value="claude-haiku-5-5" <?php selected($currentModel, 'claude-haiku-5-5'); ?>>Claude Haiku 5.5</option>
 									<option value="claude-opus-4-6" <?php selected($currentModel, 'claude-opus-4-6'); ?>>Claude Opus 4.6</option>
 									<option value="claude-opus-4-7" <?php selected($currentModel, 'claude-opus-4-7'); ?>>Claude Opus 4.7</option>
 									<option value="claude-opus-4-8" <?php selected($currentModel, 'claude-opus-4-8'); ?>>Claude Opus 4.8</option>
+									<option value="claude-opus-5" <?php selected($currentModel, 'claude-opus-5'); ?>>Claude Opus 5</option>
+									<option value="claude-opus-5-5" <?php selected($currentModel, 'claude-opus-5-5'); ?>>Claude Opus 5.5</option>
+									<option value="claude-opus-5-6" <?php selected($currentModel, 'claude-opus-5-6'); ?>>Claude Opus 5.6</option>
 									<option value="claude-fable-5" <?php selected($currentModel, 'claude-fable-5'); ?>>Claude Fable 5</option>
+									<option value="claude-fable-5-1" <?php selected($currentModel, 'claude-fable-5-1'); ?>>Claude Fable 5.1</option>
+									<option value="claude-fable-5-2" <?php selected($currentModel, 'claude-fable-5-2'); ?>>Claude Fable 5.2</option>
 									<option value="grok-3" <?php selected($currentModel, 'grok-3'); ?>>Grok 3</option>
 									<option value="grok-3-mini" <?php selected($currentModel, 'grok-3-mini'); ?>>Grok 3 Mini</option>
 									<option value="grok-4.5" <?php selected($currentModel, 'grok-4.5'); ?>>Grok 4.5</option>
+									<option value="grok-4.6" <?php selected($currentModel, 'grok-4.6'); ?>>Grok 4.6</option>
+									<option value="grok-4.7" <?php selected($currentModel, 'grok-4.7'); ?>>Grok 4.7</option>
 									<option value="google-cloud-translation-api" <?php selected($currentModel, 'google-cloud-translation-api'); ?>>Google Cloud Translation API</option>
 									<option value="deepl-api" <?php selected($currentModel, 'deepl-api'); ?>>DeepL API</option>
 								</select>
@@ -1042,9 +1130,9 @@ class GPTranslate {
             // Alternative flags check for edit view
             $altFlagsOpts = isset($opts['alt_flags']) && is_array($opts['alt_flags']) ? $opts['alt_flags'] : [];
             $altFlagMap = [
-            		'en' => ['usa' => 'en-us', 'canada' => 'en-ca', 'ireland' => 'en-ie'],
+            		'en' => ['usa' => 'en-us', 'canada' => 'en-ca', 'ireland' => 'en-ie', 'usa_uk' => 'en-us-gb'],
             		'pt' => ['brazil' => 'pt-br'],
-            		'es' => ['mexico' => 'es-mx', 'argentina' => 'es-ar', 'colombia' => 'es-co'],
+            		'es' => ['mexico' => 'es-mx', 'argentina' => 'es-ar', 'colombia' => 'es-co', 'spain_mexico' => 'es-es-mx'],
             		'fr' => ['quebec' => 'fr-qc'],
             		'zh' => ['taiwan' => 'zh-TW'],
             		'zt' => ['hongkong' => 'zh-HK'],
@@ -1194,8 +1282,18 @@ class GPTranslate {
         	// echo '<div class="notice notice-info is-dismissible"><p>You’re currently using the full version of GPTranslate – completely FREE during the initial launch period! Enjoy unlimited AI-powered translations and all PRO features at no cost. 🚀</p></div>';
         	
         	// UPGRADE period
-        	echo '<div class="notice notice-warning is-dismissible"><p>⚠️ GPTranslate runs in FREE Mode with usage limits. To unlock unlimited translations and advanced features, upgrade to the <a href="https://gptranslate.storejextensions.org/" target="_blank"><strong>PRO version</strong></a>. Current FREE Plan: translate up to <strong>2500 words</strong>, read aloud up to <strong>100 words</strong> per page and crawl up to <strong>10 pages</strong>. Don’t lose AI power – <a href="https://gptranslate.storejextensions.org/" target="_blank">Upgrade Now</a>.</p></div>';
-        	
+        	echo '<div class="notice notice-info is-dismissible">
+			    <p>
+			        <strong>GPTranslate Free is active.</strong>
+			        Translate unlimited pages with up to <strong>2,500 words per page</strong>.
+			        The automatic crawler processes up to <strong>10 pages per run</strong>.
+			        Unlock continuous crawling, higher limits, and advanced features with
+			        <a href="https://gptranslate.storejextensions.org/" target="_blank" rel="noopener noreferrer">
+			            <strong>GPTranslate PRO</strong>
+			        </a>.
+			    </p>
+			</div>';
+
         	// List records
         	echo '<h1><img class="gptranslate-plugin-icon" src="data:image/png;base64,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"/> ' . esc_html($this->loadTranslations('PLG_GPTRANSLATE_TRANSLATIONS_HEADER')) . '</h1><div class="wrap">'; // phpcs:ignore PluginCheck.CodeAnalysis.ImageFunctions.NonEnqueuedImage
         	
@@ -1354,6 +1452,7 @@ class GPTranslate {
 						const PLG_GPTRANSLATE_CRAWLER_STOPPING = "' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_CRAWLER_STOPPING')) . '";
 						const PLG_GPTRANSLATE_CRAWLER_STOPPED = "' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_CRAWLER_STOPPED')) . '";
 						const PLG_GPTRANSLATE_CRAWLER_NO_SWITCHER_DETECTED = "' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_CRAWLER_NO_SWITCHER_DETECTED')) . '";
+						const PLG_GPTRANSLATE_CRAWLER_TRANSLATION_FAILURES_DETECTED = "' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_CRAWLER_TRANSLATION_FAILURES_DETECTED')) . '";
 						const PLG_GPTRANSLATE_CRAWLER_COMPLETED = "' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_CRAWLER_COMPLETED')) . '";
 						const PLG_GPTRANSLATE_CRAWLER_LOADING = "' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_CRAWLER_LOADING')) . '";
 						const PLG_GPTRANSLATE_CRAWLER_TRANSLATING = "' . esc_js($this->loadTranslations('PLG_GPTRANSLATE_CRAWLER_TRANSLATING')) . '";
@@ -1372,9 +1471,10 @@ class GPTranslate {
 						var gptranslateBaseCrawlerHome = "' . esc_js( trailingslashit( get_site_url() ) ) . '";
 						var gptranslateSitemapUrl = "' . esc_js( rest_url( 'gptranslate/v1/sitemap.xml' ) ) . '";
 						var gptranslateDefaultLanguage = "' . $opts['language'] . '";
-						var gptranslateCrawlerTimeout = "' . (isset($opts['crawler_timeout']) ? $opts['crawler_timeout'] : '30') . '";
-						var gptranslateCrawlerExclusions = "' . esc_js(trim(preg_replace('/,+/', ',', str_ireplace(["\r", "\n"], ",", (isset($opts['crawler_exclusions']) ? $opts['crawler_exclusions'] : ''))), ',')) . '";
+						var gptranslateCrawlerTimeout = "' . (isset($opts['crawler_timeout']) ? $opts['crawler_timeout'] : '60') . '";
+						var gptranslateCrawlerExclusions = "' . esc_js(gpt_crawler_exclusions_list($opts)) . '";
 						var gptranslateCrawlerSkipTranslated = ' . (int)($opts['crawler_skip_translated'] ?? 0) . ';
+						var gptranslateCrawlerNoSwitcherAutostop = ' . (int)($opts['crawler_no_switcher_autostop'] ?? 1) . ';
 						var gptSubfolderInstallation = ' . (int)($opts['subfolder_installation'] ?? 0) . ';
 						var gptranslateRewriteLanguageUrl = ' . (int)$opts['rewrite_language_url'] . ';
 						var gptranslateOmitPrefixOriginalLanguage = ' . (isset($opts['omit_prefix_original_language']) ? (int)$opts['omit_prefix_original_language'] : 0) . ';
@@ -1551,9 +1651,9 @@ class GPTranslate {
         		// Alternative flags check for list view
         		$altFlagsOpts = isset($opts['alt_flags']) && is_array($opts['alt_flags']) ? $opts['alt_flags'] : [];
         		$altFlagMap = [
-        				'en' => ['usa' => 'en-us', 'canada' => 'en-ca', 'ireland' => 'en-ie'],
+        				'en' => ['usa' => 'en-us', 'canada' => 'en-ca', 'ireland' => 'en-ie', 'usa_uk' => 'en-us-gb'],
         				'pt' => ['brazil' => 'pt-br'],
-        				'es' => ['mexico' => 'es-mx', 'argentina' => 'es-ar', 'colombia' => 'es-co'],
+        				'es' => ['mexico' => 'es-mx', 'argentina' => 'es-ar', 'colombia' => 'es-co', 'spain_mexico' => 'es-es-mx'],
         				'fr' => ['quebec' => 'fr-qc'],
         				'zh' => ['taiwan' => 'zh-TW'],
         				'zt' => ['hongkong' => 'zh-HK'],
@@ -1812,6 +1912,28 @@ class GPTranslate {
      * @access public
      */
     public function enqueue_frontend_scripts() {
+    	// Pages excluded from translation ("Exclude links from rewriting" patterns) get no language switcher and no translation script
+    	if ( ! empty( $GLOBALS['gptranslate_page_excluded'] ) ) {
+    		return;
+    	}
+
+    	// Skip loading the translation script entirely on 404 pages, unless the admin
+    	// explicitly opted in to also translate them via the "Translate 404 pages" setting.
+    	if ( is_404() ) {
+    		$skipSettings = get_option( 'gptranslate_options', [] );
+    		if ( empty( $skipSettings['translate_404_pages'] ) ) {
+    			return;
+    		}
+    	}
+
+    	// Ask the browser not to translate the page: its translated texts would be read and stored as translations
+    	$browserSettings = get_option( 'gptranslate_options', [] );
+    	if ( ! empty( $browserSettings['disable_browser_translation'] ) ) {
+    		add_action( 'wp_head', function() {
+    			echo '<meta name="google" content="notranslate">' . "\n";
+    		}, 2 );
+    	}
+
     	add_filter('script_loader_tag', function($tag, $handle) {
     		if ($handle === 'gptranslate-responsivevoice') {
     			return str_replace('<script ', '<script defer ', $tag);
@@ -1988,19 +2110,19 @@ class GPTranslate {
 		$alt_flags = array ();
 		$raw_alt_flags = isset($settings ['alt_flags']) ? $settings ['alt_flags'] : [];
 		foreach ( $raw_alt_flags as $country ) {
-			if ($country == 'usa' || $country == 'canada' || $country == 'ireland')
+			if ($country == 'usa' || $country == 'canada' || $country == 'ireland' || $country == 'usa_uk')
 				$alt_flags ['en'] = $country;
-			elseif ($country == 'brazil')
+				elseif ($country == 'brazil')
 				$alt_flags ['pt'] = $country;
-			elseif ($country == 'mexico' or $country == 'argentina' or $country == 'colombia')
+				elseif ($country == 'mexico' or $country == 'argentina' or $country == 'colombia' or $country == 'spain_mexico')
 				$alt_flags ['es'] = $country;
-			elseif ($country == 'quebec')
+				elseif ($country == 'quebec')
 				$alt_flags ['fr'] = $country;
-			elseif ($country == 'taiwan')
+				elseif ($country == 'taiwan')
 				$alt_flags ['zh'] = $country;
-			elseif ($country == 'hongkong')
+				elseif ($country == 'hongkong')
 				$alt_flags ['zt'] = $country;
-			elseif ($country == 'austria')
+				elseif ($country == 'austria')
 				$alt_flags ['de'] = $country;
 		}
 
@@ -2072,38 +2194,46 @@ class GPTranslate {
 		wp_register_script('gptranslate-main-inline', '', [], $this->version, true);
 		wp_enqueue_script('gptranslate-main-inline');
 
-		// DeepSeek calls are proxied server-side (see 'deepseektranslations' AJAX task below),
-		// so the real key never needs to reach the browser for this engine.
-		$isDeepseekEngine = isset($settings['chatgpt_model']) && strpos($settings['chatgpt_model'], 'deepseek-') === 0;
-		$key = ($isDeepseekEngine || !isset($settings['chatgpt_apikey'])) ? '' : (string) $settings['chatgpt_apikey'];
-		$keyParts = $key !== '' ? array_reverse(str_split($key, 4)) : [];
-		$encodedParts = [];
-		foreach ($keyParts as $index => $part) {
-			$encodedParts[] = strrev($part);
-			$encodedParts[] = 'gptx' . (($index + 17) * 13);
-		}
-		$encoded = wp_json_encode($encodedParts, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP);
-		if ($encoded === false) {
-			$encoded = '[]';
-		}
-		
+		// SECURITY: the configured AI provider API key must never be sent to
+		// the browser. Every supported engine (ChatGPT/gpt-*, DeepSeek, Grok, Gemini, Claude,
+		// DeepL, Google Cloud Translation) is now proxied server-side - see the
+		// 'chatgpttranslations' / 'deepseektranslations' / 'groktranslations' /
+		// 'geministranslations' / 'claudetranslations' / 'deepltranslations' /
+		// 'googlecloudtranslations' REST tasks below - so the client-side translation code
+		// never needs the real key for any engine, and it is never emitted here in any form
+		// (not even reversibly obfuscated, which is not a security control anyway). Some
+		// client code paths (the Google Cloud Translation guards in translateMetaData) still
+		// need to know WHETHER a key is configured at all, without ever seeing its value, so a
+		// plain boolean is emitted instead of the key itself.
+		$chatgptApiKeyConfigured = !empty($settings['chatgpt_apikey']) ? 'true' : 'false';
+
 		$ajaxEndpoint = esc_url_raw(rest_url('gptranslate/v1/request'));
 
+		// Language URL rewriting: URLs of the page in each language (the ones of the hreflang tags, translated aliases included),
+		// used as real links by the language switcher
+		$gptLanguageUrls = array();
+		if (!empty($settings['rewrite_language_url']) && !defined('POLYLANG_VERSION') && function_exists('gpt_get_alternate_language_urls')) {
+			$gptLanguageUrls = (array) gpt_get_alternate_language_urls($settings, (array) (isset($settings['languages']) ? $settings['languages'] : array()));
+		}
+
 		$inlineScript = 'var gptServerSideLink = "' . esc_js($ajaxEndpoint) . '";';
+		$inlineScript .= 'var gptLanguageUrls = ' . wp_json_encode((object) $gptLanguageUrls, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . ';';
 		if (!empty($settings['lightweight_ajax_endpoint'])) {
 			$lightweightEndpoint = esc_url_raw(plugin_dir_url(__FILE__) . 'ajax-handler.php');
 			$inlineScript .= '
 						 var gptServerSideLightLink = "' . esc_js($lightweightEndpoint) . '";';
 		}
 		$inlineScript .= '
-						 var gptApiKey = "' . esc_js(gptranslate_get_api_secret()) . '";
+						 var gptRestSecret = "' . esc_js(gptranslate_get_api_secret()) . '";
 						 var gptAjaxSecret = "' . esc_js(gptranslate_get_api_secret()) . '";
 						 var gptRestNonce = "' . esc_js(wp_create_nonce('wp_rest')) . '";
+						 var gptPageCacheCompat = ' . (int)($settings['page_cache_compat'] ?? 0) . ';
 					     var gptLiveSite = "' . esc_js(get_site_url()) . '";
 					     var gptStorage = ' . ($settings['storage_type'] === 'session' ? 'window.sessionStorage' : 'window.localStorage') . ';
 					     var gptMaxTranslationsPerRequest = ' . (int)$settings['max_translations_per_request'] . ';
 					     var maxCharactersPerRequest = ' . (int)$settings['max_characters_per_request'] . ';
 					     var gptRewriteLanguageUrl = ' . (int)$settings['rewrite_language_url'] . ';
+						 var gptLanguageSwitchRedirect = ' . (isset($settings['language_switch_redirect']) ? (int)$settings['language_switch_redirect'] : 0) . ';
 						 var gptOmitPrefixOriginalLanguage = ' . (isset($settings['omit_prefix_original_language']) ? (int)$settings['omit_prefix_original_language'] : 0) . ';
 						 var gptExcludedAliasSlugs = "' . esc_js(rtrim($settings['excluded_alias_slugs'], ', ')) . '";
 						 var gptRewriteLanguageAlias = ' . (int)$settings['rewrite_language_alias'] . ';
@@ -2129,6 +2259,7 @@ class GPTranslate {
 					     var gptTranslateTitles = ' . (int)$settings['translate_titles'] . ';
 					     var gptTranslateValues = ' . (int)$settings['translate_values'] . ';
 						 var gptMetadataChosenEngine = ' . (isset($settings['metadata_chosen_engine']) ? (int)$settings['metadata_chosen_engine'] : 0) . ';
+						 var gptDisableGoogleAI = ' . (isset($settings['disable_google_ai']) ? (int)$settings['disable_google_ai'] : 0) . ';
 						 var chatgptMetadataWordsLeafnodesExcluded = "' . esc_js(rtrim($settings['metadata_words_leafnodes_excluded'], ', ')) . '";
 					     var gptSetHtmlLang = ' . (int)$settings['set_html_lang'] . ';
 					     var gptAddCanonical = ' . (int)$settings['add_canonical'] . ';
@@ -2138,7 +2269,7 @@ class GPTranslate {
 					     var gptChatgptGtranslateRequestDelay = ' . (int)$settings['chatgpt_gtranslate_request_delay'] . ';
 					     var gptInitialTranslationDelay = ' . (int)$settings['initial_translation_delay'] . ';
 						 var gptCssSelectorRealtimeTranslationsRetrigger = "' . trim(str_ireplace('"', '', $settings ['css_selector_realtime_translations_retrigger'])) . '";
-					     var chatgptApiKey = ' . $encoded . ';
+					     var chatgptApiKeyConfigured = ' . $chatgptApiKeyConfigured . ';
 					     var chatgptApiModel = "' . esc_js($settings['chatgpt_model']) . '";
 					     var chatgptRequestMessage = "' . str_ireplace("\'", "'", esc_js(str_ireplace(['"' , "\r", "\n"], ['' , ' ', ' '], $settings['chatgpt_request_message']))) . '";
 					     var chatgptRequestConversationMode = "' . esc_js($settings['chatgpt_request_conversation_mode']) . '";
@@ -2150,7 +2281,8 @@ class GPTranslate {
 					     var chatgptCssSelectorLeafnodesExcluded = "' . esc_js(trim(preg_replace('/,+/', ',', str_ireplace(["\r", "\n"], ",", $settings['css_selector_leafnodes_excluded'])), ',')) . '";
 					     var chatgptWordsLeafnodesExcluded = "' . esc_js(trim(preg_replace('/,+/', ',', str_ireplace(["\r", "\n"], ",", $settings['words_leafnodes_excluded'])), ', ')) . '";
 					     var chatgptWordsMinLength = "' . (int)$settings['words_min_length'] . '";
-						 var chatgptFlattenInnerFormattingTags = ' . (int)($settings['flatten_inner_formatting_tags'] ?? 0) . ';
+						 var chatgptFlattenInnerFormattingTags = ' . ((int)($settings['flatten_inner_formatting_tags'] ?? 0) === 1 ? 1 : 0) . ';
+						 var gptInlinePlaceholdersEnabled = ' . (gpt_inline_placeholders_mode($settings) ? 1 : 0) . ';
 						 var chatgptFlattenInnerFormattingTagsToRemove = "' . esc_js(str_ireplace('"', '', trim(trim(preg_replace('/,+/', ',', str_ireplace(["\r", "\n"], ",", ($settings['flatten_inner_formatting_tags_to_remove'] ?? 'strong,em,u,b,i'))), ',')))) . '";
 						 var chatgptWrapExcludedWords = ' . (int)$settings['wrap_excluded_words'] . ';
 						 var gptApplyDictionaryToAliases = ' . (int)($settings['apply_dictionary_to_aliases'] ?? 0) . ';
@@ -2213,6 +2345,14 @@ class GPTranslate {
 				  "enable_modal": ' . (int)($settings['enable_modal'] ?? 0) . ',
 				  "equal_widths": ' . (int)$settings['equal_widths'] . ',
 				  "reader_button_position": "' . $settings['reader_button_position'] . '",
+				  "float_position": "' . esc_js($settings['float_position']) . '",
+				  "reader_widget_position": "' . esc_js($settings['reader_widget_position'] ?? 'same') . '",
+				  "reader_show_label": ' . (int)($settings['reader_show_label'] ?? 1) . ',
+				  "reader_labels": ' . wp_json_encode(array('listen' => $this->loadTranslations('PLG_GPTRANSLATE_READER_LISTEN'), 'stop' => $this->loadTranslations('PLG_GPTRANSLATE_READER_STOP'))) . ',
+				  "widget_background_color": "' . esc_js($settings['widget_background_color']) . '",
+				  "popup_border_radius": ' . (int)$settings['popup_border_radius'] . ',
+				  "popup_fontsize": ' . (int)$settings['popup_fontsize'] . ',
+				  "popup_iconsize": ' . (int)$settings['popup_iconsize'] . ',
 				  "custom_css": "' . addslashes(preg_replace('/\s+/', ' ', str_replace(["\r", "\n"], ' ', (string) $settings['custom_css']))) . '",
 				  "alt_flags": ' . json_encode($alt_flags). ',
 				  "realtime_translations_retrigger_events": ' . json_encode($settings['realtime_translations_retrigger_events']) . ',
@@ -2519,6 +2659,12 @@ register_deactivation_hook( __FILE__, function() {
 add_action('admin_enqueue_scripts', function() {
 	if(isset($_GET['page']) && strpos(sanitize_key($_GET['page']), 'gptranslate') !== false) { // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$currentPage = sanitize_key($_GET['page']);
+		// The crawler assets must load on the records list view whatever action parameter is
+		// present - e.g. 'state_toggled' (the redirect target after toggling a single record's
+		// published state) still renders the list, with the Crawler button. The ONLY view under
+		// page=gptranslate that has no Crawler button is the record edit form (action=edit), so
+		// that is the single case to exclude - never a broad "any action" check.
+		$currentAction = isset($_GET['action']) ? sanitize_key($_GET['action']) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		// Enqueue JS
 		wp_enqueue_script ( 'gptranslate-js', plugin_dir_url ( __FILE__ ) . 'assets/js/admin.js', [ ], GPTranslate::$pluginVersion, true );
 		wp_enqueue_script ( 'gptranslate-js-select2', plugin_dir_url ( __FILE__ ) . 'assets/js/select2.min.js', [ 'jquery' ], GPTranslate::$pluginVersion, true );
@@ -2541,7 +2687,7 @@ add_action('admin_enqueue_scripts', function() {
 			', 'before');
 		}
 		
-		if($currentPage != 'gptranslate-settings' && $currentPage != 'gptranslate-wizard' && !isset($_GET['action'])) {
+		if($currentPage != 'gptranslate-settings' && $currentPage != 'gptranslate-wizard' && $currentAction !== 'edit') {
 			wp_enqueue_script ( 'crawler-js', plugin_dir_url ( __FILE__ ) . 'assets/js/crawler.js', [ ], GPTranslate::$pluginVersion, true );
 		}
 
@@ -2549,7 +2695,7 @@ add_action('admin_enqueue_scripts', function() {
 		wp_enqueue_style ( 'gptranslate-css', plugin_dir_url ( __FILE__ ) . 'assets/css/admin.css', [ ], GPTranslate::$pluginVersion );
 		wp_enqueue_style ( 'gptranslate-css-select2', plugin_dir_url ( __FILE__ ) . 'assets/css/select2.min.css', [ ], GPTranslate::$pluginVersion );
 
-		if($currentPage != 'gptranslate-settings' && $currentPage != 'gptranslate-wizard' && !isset($_GET['action'])) {
+		if($currentPage != 'gptranslate-settings' && $currentPage != 'gptranslate-wizard' && $currentAction !== 'edit') {
 			wp_enqueue_style ( 'crawler-css', plugin_dir_url ( __FILE__ ) . 'assets/css/crawler.css', [ ], GPTranslate::$pluginVersion );
 		}
 
@@ -2604,6 +2750,7 @@ add_action('admin_enqueue_scripts', function() {
 					const PLG_GPTRANSLATE_CRAWLER_STOPPING = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_CRAWLER_STOPPING')) . '";
 					const PLG_GPTRANSLATE_CRAWLER_STOPPED = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_CRAWLER_STOPPED')) . '";
 					const PLG_GPTRANSLATE_CRAWLER_NO_SWITCHER_DETECTED = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_CRAWLER_NO_SWITCHER_DETECTED')) . '";
+					const PLG_GPTRANSLATE_CRAWLER_TRANSLATION_FAILURES_DETECTED = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_CRAWLER_TRANSLATION_FAILURES_DETECTED')) . '";
 					const PLG_GPTRANSLATE_CRAWLER_COMPLETED = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_CRAWLER_COMPLETED')) . '";
 					const PLG_GPTRANSLATE_CRAWLER_LOADING = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_CRAWLER_LOADING')) . '";
 					const PLG_GPTRANSLATE_CRAWLER_TRANSLATING = "' . esc_js(GPTranslate::loadTranslation('PLG_GPTRANSLATE_CRAWLER_TRANSLATING')) . '";
@@ -2622,13 +2769,14 @@ add_action('admin_enqueue_scripts', function() {
 					var gptranslateBaseCrawlerHome = "' . esc_js(trailingslashit(get_site_url())) . '";
 					var gptranslateSitemapUrl = "' . esc_js(rest_url('gptranslate/v1/sitemap.xml')) . '";
 					var gptranslateDefaultLanguage = "' . esc_js($settings['language'] ?? 'en') . '";
-					var gptranslateCrawlerTimeout = "' . (isset($settings['crawler_timeout']) ? (int)$settings['crawler_timeout'] : '30') . '";
-					var gptranslateCrawlerExclusions = "' . esc_js(trim(preg_replace('/,+/', ',', str_ireplace(["\r", "\n"], ",", ($settings['crawler_exclusions'] ?? ''))), ',')) . '";
+					var gptranslateCrawlerTimeout = "' . (isset($settings['crawler_timeout']) ? (int)$settings['crawler_timeout'] : '60') . '";
+					var gptranslateCrawlerExclusions = "' . esc_js(gpt_crawler_exclusions_list($settings)) . '";
 					var gptranslateCrawlerSkipTranslated = ' . (int)($settings['crawler_skip_translated'] ?? 0) . ';
+					var gptranslateCrawlerNoSwitcherAutostop = ' . (int)($settings['crawler_no_switcher_autostop'] ?? 1) . ';
 					var gptSubfolderInstallation = ' . (int)($settings['subfolder_installation'] ?? 0) . ';
 					var gptranslateRewriteLanguageUrl = ' . (int)($settings['rewrite_language_url'] ?? 0) . ';
 					var gptranslateOmitPrefixOriginalLanguage = ' . (isset($settings['omit_prefix_original_language']) ? (int)$settings['omit_prefix_original_language'] : 0) . ';
-					var gptVersionNumeric = 1;
+					var gptVersionNumeric = 0;
 					var gptranslateSitemapAvailableLanguages = ' . wp_json_encode(gptranslate_get_available_languages()) . ';
 				', 'before');
 
@@ -2684,10 +2832,10 @@ function gptranslate_toggle_serverside_handler() {
 		return;
 	}
 	
-	// Get the action: 'check' or 'restore'
+	// Get the action: 'check', 'restore' or 'heartbeat'
 	$toggle_action = isset($_POST['toggle_action']) ? sanitize_text_field($_POST['toggle_action']) : '';
-	
-	if ($toggle_action !== 'check' && $toggle_action !== 'restore') {
+
+	if ($toggle_action !== 'check' && $toggle_action !== 'restore' && $toggle_action !== 'heartbeat') {
 		wp_send_json_error(array('message' => 'Invalid action parameter'));
 		return;
 	}
@@ -2711,10 +2859,16 @@ function gptranslate_toggle_serverside_handler() {
 			if ($current_value === '1') {
 				// Server-side translations are enabled, disable them temporarily
 				$options['serverside_translations'] = '0';
-				
+
 				// Update options in database
 				update_option($option_name, $options);
-				
+
+				// Track when they were disabled, to allow self-heal if the crawler gets
+				// interrupted (tab closed, JS error, etc.) before it can restore them.
+				// Stored as its own dedicated option (not inside gptranslate_options) so
+				// it survives even if the admin saves the settings form in the meantime.
+				update_option('gptranslate_serverside_disabled_at', time());
+
 				$message = 'Server-side translations were enabled and have been disabled for crawler';
 				$action_taken = 'disabled';
 			} else {
@@ -2738,10 +2892,12 @@ function gptranslate_toggle_serverside_handler() {
 			if ($were_enabled === '1') {
 				// They were enabled before crawler, restore them
 				$options['serverside_translations'] = '1';
-				
+
 				// Update options in database
 				update_option($option_name, $options);
-				
+
+				delete_option('gptranslate_serverside_disabled_at');
+
 				$message = 'Server-side translations have been restored to enabled';
 				$action_taken = 'restored';
 			} else {
@@ -2755,8 +2911,21 @@ function gptranslate_toggle_serverside_handler() {
 			'message' => $message,
 			'action_taken' => $action_taken
 			));
+		} else if ($toggle_action === 'heartbeat') {
+			// ACTION HEARTBEAT: the crawler is still alive and still working. Refresh the
+			// disabled-at timestamp so the self-heal guard doesn't re-enable server-side
+			// translation while a legitimate crawl is still running, even if it takes hours.
+			$current_value = isset($options['serverside_translations']) ? $options['serverside_translations'] : '0';
+			if ($current_value === '0' && get_option('gptranslate_serverside_disabled_at', false) !== false) {
+				update_option('gptranslate_serverside_disabled_at', time());
+			}
+
+			wp_send_json_success(array(
+				'message' => 'Heartbeat received',
+				'action_taken' => 'heartbeat'
+			));
 		}
-		
+
 	} catch (Exception $e) {
 		wp_send_json_error(array('message' => 'Error: ' . $e->getMessage()));
 	}
@@ -2795,7 +2964,7 @@ add_action('wp_ajax_gptranslate_save_wizard', function () {
 	}
 	$opts['languages'] = array_values(array_unique(array_merge([$sourceLang], $enabledLangs)));
 	$opts['google_translate_engine'] = isset($_POST['engine']) ? sanitize_text_field(wp_unslash($_POST['engine'])) : ($opts['google_translate_engine'] ?? '1');
-	$opts['chatgpt_model'] = isset($_POST['model']) ? sanitize_text_field(wp_unslash($_POST['model'])) : ($opts['chatgpt_model'] ?? 'gpt-5.5');
+	$opts['chatgpt_model'] = isset($_POST['model']) ? sanitize_text_field(wp_unslash($_POST['model'])) : ($opts['chatgpt_model'] ?? 'gpt-5.6-sol');
 	$opts['google_translate_method'] = isset($_POST['google_method']) ? sanitize_text_field(wp_unslash($_POST['google_method'])) : ($opts['google_translate_method'] ?? '0');
 	$opts['chatgpt_apikey'] = isset($_POST['apikey']) ? sanitize_text_field(wp_unslash($_POST['apikey'])) : ($opts['chatgpt_apikey'] ?? '');
 	$opts['serverside_translations'] = isset($_POST['serverside']) ? sanitize_text_field(wp_unslash($_POST['serverside'])) : ($opts['serverside_translations'] ?? '1');
@@ -2931,12 +3100,21 @@ add_action('wp_ajax_gptranslate_test_apikey', function () {
 			// OpenAI / ChatGPT / Grok
 			$url = (strpos($model, 'grok-') === 0) ? 'https://api.x.ai/v1/chat/completions' : 'https://api.openai.com/v1/chat/completions';
 			$headers['Authorization'] = 'Bearer ' . $apiKey;
-			$useNewTokenParam = (strpos($model, 'gpt-4.1') === 0 || strpos($model, 'gpt-5') === 0);
+			// Match the major version number (gpt-5, gpt-5.5, gpt-6-astra, a future gpt-7, ...) so a
+			// new model generation is recognized automatically instead of needing this check updated
+			// again every time (e.g. gpt-6-astra was wrongly treated as an old model before this fix).
+			$gptMajorMatch = array();
+			$isGpt5Plus = (preg_match('/^gpt-(\d+)/', $model, $gptMajorMatch) === 1) && ((int) $gptMajorMatch[1] >= 5);
+			$useNewTokenParam = (strpos($model, 'gpt-4.1') === 0 || $isGpt5Plus);
 			$tokenParam = $useNewTokenParam ? 'max_completion_tokens' : 'max_tokens';
+			// gpt-5.1 specifically has been observed consuming the entire tiny test budget on
+			// hidden reasoning tokens before producing any visible output, causing a false-negative
+			// "output limit reached" test failure. Other models tested fine with the default of 5.
+			$testTokenBudget = ($model === 'gpt-5.1') ? 20 : 5;
 			$body = wp_json_encode(array(
 				'model'    => $model,
 				'messages' => array(array('role' => 'user', 'content' => 'Hi')),
-				$tokenParam => 5
+				$tokenParam => $testTokenBudget
 			));
 		} elseif (strpos($model, 'deepseek-') === 0) {
 			// DeepSeek
@@ -3313,19 +3491,26 @@ add_action('admin_post_gptranslate_export_xml_sitemap', function () {
 	global $wpdb;
 	$table = $wpdb->prefix . 'gptranslate';
 
+	$settings = get_option('gptranslate_options', []);
+	$includeUntranslatedAlias = !empty($settings['sitemap_include_untranslated_alias']);
+
 	// Get language filter from POST parameter
 	$language_filter = isset($_POST['sitemap_language']) ? sanitize_text_field(wp_unslash($_POST['sitemap_language'])) : '';
 
-	// Solo record con translated_alias non vuoto
-	$query = "
-		SELECT *
-		FROM $table
-		WHERE translated_alias IS NOT NULL
-		AND translated_alias != ''";
+	if ($includeUntranslatedAlias) {
+		$query = "SELECT * FROM $table";
+	} else {
+		// Solo record con translated_alias non vuoto
+		$query = "
+			SELECT *
+			FROM $table
+			WHERE translated_alias IS NOT NULL
+			AND translated_alias != ''";
+	}
 
 	// Add language filter if specified and not "all"
 	if (!empty($language_filter) && $language_filter !== 'all') {
-		$query .= " AND languagetranslated = '" . esc_sql($language_filter) . "'";
+		$query .= ($includeUntranslatedAlias ? ' WHERE ' : ' AND ') . "languagetranslated = '" . esc_sql($language_filter) . "'";
 	}
 
 	$query .= " ORDER BY translate_date DESC";
@@ -3352,18 +3537,45 @@ add_action('admin_post_gptranslate_export_xml_sitemap', function () {
 		$urlset->appendChild($dom->createTextNode(''));
 	}
 
-	foreach ($records as $record) {
+	$appendSitemapUrl = function ($locUrl, $lastmodDate) use ($dom, $urlset) {
 		$url = $dom->createElement('url');
 		$loc = $dom->createElement('loc');
-		$loc->appendChild($dom->createTextNode($record['translated_alias']));
+		$loc->appendChild($dom->createTextNode($locUrl));
 		$url->appendChild($loc);
 
-		if (!empty($record['translate_date'])) {
-			$lastmod = $dom->createElement('lastmod', date('c', strtotime($record['translate_date'])));
+		if (!empty($lastmodDate)) {
+			$lastmod = $dom->createElement('lastmod', date('c', strtotime($lastmodDate)));
 			$url->appendChild($lastmod);
 		}
 
 		$urlset->appendChild($url);
+	};
+
+	// The original-language URL is only included in the unfiltered sitemap (all
+	// languages): a single-language sitemap must stay a pure list of that one
+	// language's pages. Deduplicated by the COMPUTED original URL, not by the raw
+	// pagelink: pagelink is stored with THAT ROW's own target-language prefix
+	// already in it (e.g. .../it/... vs .../es/...), so the raw value differs
+	// per language row for the very same original page and never matches itself.
+	$includeOriginalUrls = empty($language_filter) || $language_filter === 'all';
+	$seenOriginalUrls = [];
+
+	foreach ($records as $record) {
+		$locUrl = !empty($record['translated_alias'])
+			? $record['translated_alias']
+			: ($includeUntranslatedAlias ? gpt_build_fallback_translated_url($record['pagelink'], $record['languagetranslated'], $settings) : '');
+
+		if ($locUrl !== '') {
+			$appendSitemapUrl($locUrl, $record['translate_date']);
+		}
+
+		if ($includeOriginalUrls && !empty($record['pagelink'])) {
+			$originalUrl = gpt_build_original_language_url($record['pagelink'], $settings);
+			if (!isset($seenOriginalUrls[$originalUrl])) {
+				$seenOriginalUrls[$originalUrl] = true;
+				$appendSitemapUrl($originalUrl, $record['translate_date']);
+			}
+		}
 	}
 
 	header('Content-Type: application/xml; charset=UTF-8');
@@ -3445,6 +3657,88 @@ function gptranslate_import_settings() {
 }
 add_action( 'admin_post_gptranslate_import_settings', 'gptranslate_import_settings' );
 
+/**
+ * The exclusion patterns of the crawler: "Crawler exclusions" plus the pages that are never translated: the "Exclude links from rewriting"
+ * patterns (when the language URL rewriting is on) and the "Page exclusions" patterns. The "home" and "/" entries of "Page exclusions" are
+ * left out: the crawler matches a substring of the URL, so they would exclude every page
+ *
+ * @param array $settings Options of the plugin
+ * @return string Patterns separated by commas
+ */
+function gpt_crawler_exclusions_list( $settings ) {
+	$raw = (string) ( $settings['crawler_exclusions'] ?? '' );
+	if ( ! empty( $settings['rewrite_language_url'] ) ) {
+		$raw .= "\n" . (string) ( $settings['rewrite_page_links_exclusions'] ?? '' );
+	}
+	foreach ( preg_split( '/[\r\n,]+/', (string) ( $settings['page_exclusions'] ?? '' ) ) as $pattern ) {
+		$pattern = trim( $pattern );
+		if ( $pattern !== '' && $pattern !== '/' && strtolower( $pattern ) !== 'home' ) {
+			$raw .= "\n" . $pattern;
+		}
+	}
+	return trim( preg_replace( '/,+/', ',', str_ireplace( array( "\r", "\n" ), ',', $raw ) ), ',' );
+}
+
+/**
+ * Links to the page in the other languages (the URLs of the hreflang tags), printed hidden inside the wrapper of the language
+ * switcher so that they can be followed without running the script. The script removes them when it builds the switcher.
+ * The data-gpt-ssr-link attribute keeps them out of the rewriting of the links of the page
+ *
+ * @return string
+ */
+function gpt_language_links_html() {
+	$settings = get_option( 'gptranslate_options', array() );
+	if ( empty( $settings['rewrite_language_url'] ) || defined( 'POLYLANG_VERSION' ) || ! function_exists( 'gpt_get_alternate_language_urls' ) ) {
+		return '';
+	}
+	// Pages excluded from translation ("Exclude links from rewriting" patterns) have no other language
+	if ( ! empty( $GLOBALS['gptranslate_page_excluded'] ) ) {
+		return '';
+	}
+	$urls = gpt_get_alternate_language_urls( $settings, (array) ( isset( $settings['languages'] ) ? $settings['languages'] : array() ) );
+	if ( empty( $urls ) ) {
+		return '';
+	}
+
+	static $names = null;
+	if ( $names === null ) {
+		$names = array();
+		$language_file = plugin_dir_path( __FILE__ ) . 'language/en-GB/gptranslate.ini';
+		if ( file_exists( $language_file ) ) {
+			$parsed = parse_ini_file( $language_file, false, INI_SCANNER_NORMAL );
+			$names = is_array( $parsed ) ? $parsed : array();
+		}
+	}
+
+	$items = '';
+	foreach ( $urls as $lang => $url ) {
+		$lang = (string) $lang;
+		// A URL with the language code before index.php (site without URL rewriting) is not a valid URL of the page
+		if ( preg_match( '#/([a-z]{2,3}(?:-[a-z0-9]{2,8})?)/index\.php(?:/|$)#i', (string) wp_parse_url( $url, PHP_URL_PATH ), $match ) && isset( $urls[ strtolower( $match[1] ) ] ) ) {
+			continue;
+		}
+		$name_key = 'PLG_GPTRANSLATE_LANGUAGE_NAME_' . strtoupper( str_replace( '-', '_', $lang ) );
+		$name = isset( $names[ $name_key ] ) ? $names[ $name_key ] : strtoupper( $lang );
+		// zt (Traditional Chinese) is zh-Hant for the hreflang attribute, as in the hreflang tags
+		$hreflang = ( $lang === 'zt' ) ? 'zh-Hant' : $lang;
+		$items .= '<a data-gpt-ssr-link="1" href="' . esc_url( $url ) . '" hreflang="' . esc_attr( $hreflang ) . '" lang="' . esc_attr( $hreflang ) . '">' . esc_html( $name ) . '</a>';
+	}
+	if ( $items === '' ) {
+		return '';
+	}
+
+	$title = isset( $names['PLG_GPTRANSLATE_CHOOSE_LANGUAGE'] ) ? $names['PLG_GPTRANSLATE_CHOOSE_LANGUAGE'] : 'Choose your language';
+	$html = '<nav class="gpt-ssr-links notranslate" aria-label="' . esc_attr( $title ) . '" style="display:none">' . $items . '</nav>';
+
+	return wp_kses(
+		$html,
+		array(
+			'nav' => array( 'class' => true, 'aria-label' => true, 'style' => true ),
+			'a'   => array( 'href' => true, 'hreflang' => true, 'lang' => true, 'data-gpt-ssr-link' => true ),
+		)
+	);
+}
+
 // ============================================================================
 // Shortcode [gptranslate] - Renders the language switcher at the shortcode position
 // ============================================================================
@@ -3469,7 +3763,7 @@ add_shortcode('gptranslate', function ($atts) {
 		define('GPTRANSLATE_SHORTCODE_RENDERED', true);
 	}
 
-	return '<div class="' . esc_attr($wrapper_class) . '"></div>';
+	return '<div class="' . esc_attr($wrapper_class) . '">' . gpt_language_links_html() . '</div>';
 });
 
 add_action('wp_footer', function () {
@@ -3487,9 +3781,23 @@ add_action('wp_footer', function () {
 	}
 
 	if ($settings ['wrapper_selector'] == '.gptranslate_wrapper') {
-		echo '<div class="gptranslate_wrapper" id="gpt-wrapper"></div>';
+		// The links to the other languages are already escaped and filtered in gpt_language_links_html()
+		echo '<div class="gptranslate_wrapper" id="gpt-wrapper">' . gpt_language_links_html() . '</div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 	}
 });
+
+// Labels of the separate reader widget (Listen / Stop) as text of the page, out of the screen: the texts of the page are translated by
+// GPTranslate (server side with the stored translations, client side at the first translation), so the labels follow the language of the
+// page also when the plugin has no language file for it. The script reads them and prefers the language file when it has a translation
+add_action('wp_footer', function () {
+	$settings = get_option('gptranslate_options');
+	if (empty($settings['enable_reader']) || empty($settings['reader_widget_position']) || $settings['reader_widget_position'] === 'same' || !empty($settings['disable_control'])) {
+		return;
+	}
+	$style = 'position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden';
+	echo '<span class="gpt-reader-label-source" data-gpt-label="listen" style="' . esc_attr($style) . '">Listen</span>';
+	echo '<span class="gpt-reader-label-source" data-gpt-label="stop" style="' . esc_attr($style) . '">Stop</span>';
+}, 20);
 
 // Get available (enabled) languages for sitemap filtering (excluding original language)
 function gptranslate_get_available_languages() {
@@ -3623,18 +3931,31 @@ function gptranslate_realtime_sitemap() {
 	global $wpdb;
 	$table = $wpdb->prefix . 'gptranslate';
 
+	$settings = get_option('gptranslate_options', []);
+	$includeUntranslatedAlias = !empty($settings['sitemap_include_untranslated_alias']);
+
 	// Get language filter from query parameter
 	$language_filter = isset($_GET['language']) ? sanitize_text_field(wp_unslash($_GET['language'])) : '';
 
-	$query = "
-		SELECT translated_alias, translate_date
-		FROM $table
-		WHERE translated_alias IS NOT NULL
-		AND translated_alias != ''";
+	if ($includeUntranslatedAlias) {
+		// Also include pages that have no translated URL alias yet: their sitemap
+		// entry is built on the fly from pagelink + language prefix instead of being skipped.
+		$query = "
+			SELECT pagelink, translated_alias, languagetranslated, translate_date
+			FROM $table";
+	} else {
+		// pagelink is still needed even here, to build the original-language URL
+		// alongside the translated one in the unfiltered ("all languages") sitemap.
+		$query = "
+			SELECT pagelink, translated_alias, translate_date
+			FROM $table
+			WHERE translated_alias IS NOT NULL
+			AND translated_alias != ''";
+	}
 
 	// Add language filter if specified and not "all"
 	if (!empty($language_filter) && $language_filter !== 'all') {
-		$query .= " AND languagetranslated = '" . esc_sql($language_filter) . "'";
+		$query .= ($includeUntranslatedAlias ? ' WHERE ' : ' AND ') . "languagetranslated = '" . esc_sql($language_filter) . "'";
 	}
 
 	$query .= " ORDER BY translate_date DESC";
@@ -3653,18 +3974,45 @@ function gptranslate_realtime_sitemap() {
 		$urlset->appendChild($dom->createTextNode(''));
 	}
 
-	foreach ($records as $record) {
+	$appendSitemapUrl = function ($locUrl, $lastmodDate) use ($dom, $urlset) {
 		$url = $dom->createElement('url');
 		$loc = $dom->createElement('loc');
-		$loc->appendChild($dom->createTextNode($record['translated_alias']));
+		$loc->appendChild($dom->createTextNode($locUrl));
 		$url->appendChild($loc);
 
-		if (!empty($record['translate_date'])) {
-			$lastmod = $dom->createElement('lastmod', gmdate('c', strtotime($record['translate_date'])));
+		if (!empty($lastmodDate)) {
+			$lastmod = $dom->createElement('lastmod', gmdate('c', strtotime($lastmodDate)));
 			$url->appendChild($lastmod);
 		}
 
 		$urlset->appendChild($url);
+	};
+
+	// The original-language URL is only included in the unfiltered sitemap (all
+	// languages): a single-language sitemap must stay a pure list of that one
+	// language's pages. Deduplicated by the COMPUTED original URL, not by the raw
+	// pagelink: pagelink is stored with THAT ROW's own target-language prefix
+	// already in it (e.g. .../it/... vs .../es/...), so the raw value differs
+	// per language row for the very same original page and never matches itself.
+	$includeOriginalUrls = empty($language_filter) || $language_filter === 'all';
+	$seenOriginalUrls = [];
+
+	foreach ($records as $record) {
+		$locUrl = !empty($record['translated_alias'])
+			? $record['translated_alias']
+			: ($includeUntranslatedAlias ? gpt_build_fallback_translated_url($record['pagelink'], $record['languagetranslated'], $settings) : '');
+
+		if ($locUrl !== '') {
+			$appendSitemapUrl($locUrl, $record['translate_date']);
+		}
+
+		if ($includeOriginalUrls && !empty($record['pagelink'])) {
+			$originalUrl = gpt_build_original_language_url($record['pagelink'], $settings);
+			if (!isset($seenOriginalUrls[$originalUrl])) {
+				$seenOriginalUrls[$originalUrl] = true;
+				$appendSitemapUrl($originalUrl, $record['translate_date']);
+			}
+		}
 	}
 
 	header('Content-Type: application/xml; charset=UTF-8');
@@ -3707,6 +4055,47 @@ function gptranslate_get_api_secret() {
 }
 
 /**
+ * LiteSpeed Cache: purge the URL of a page in a language at its original path (the page link, e.g. /fr/page/) when its translated alias
+ * (e.g. /fr/translated-page/) is stored, so that the page is not served from the cache anymore and the next request is redirected to the
+ * translated alias. Only with the translation of the aliases enabled and on a LiteSpeed server: the X-LiteSpeed-Purge response header is
+ * processed by the server; the action of the LiteSpeed Cache plugin is also called when it is active
+ *
+ * @param string $pageLink
+ * @param string $translatedAlias
+ * @param array  $opts Options of the plugin
+ * @return void
+ */
+function gpt_purge_litespeed_original_url( $pageLink, $translatedAlias, $opts ) {
+	if ( empty( $opts['rewrite_language_url'] ) || empty( $opts['rewrite_language_alias'] ) || (string) $translatedAlias === '' || (string) $pageLink === '' ) {
+		return;
+	}
+	$serverSoftware = isset( $_SERVER['SERVER_SOFTWARE'] ) ? sanitize_text_field( wp_unslash( $_SERVER['SERVER_SOFTWARE'] ) ) : '';
+	if ( stripos( $serverSoftware, 'litespeed' ) === false && empty( $_SERVER['X-LSCACHE'] ) && empty( $_SERVER['HTTP_X_LSCACHE'] ) ) {
+		return;
+	}
+	$pagePath  = (string) wp_parse_url( urldecode( $pageLink ), PHP_URL_PATH );
+	$aliasPath = (string) wp_parse_url( urldecode( $translatedAlias ), PHP_URL_PATH );
+	if ( $pagePath === '' || rtrim( $pagePath, '/' ) === rtrim( $aliasPath, '/' ) ) {
+		return;
+	}
+	$paths = array();
+	foreach ( array( rtrim( $pagePath, '/' ), rtrim( $pagePath, '/' ) . '/' ) as $path ) {
+		// Encoded as the requested URLs (e.g. accented characters), without commas (the header separator)
+		$path = str_replace( array( '%2F', ',' ), array( '/', '%2C' ), rawurlencode( $path ) );
+		if ( $path !== '' && $path !== '/' ) {
+			$paths[] = $path;
+		}
+	}
+	if ( $paths && ! headers_sent() ) {
+		header( 'X-LiteSpeed-Purge: ' . implode( ', ', array_unique( $paths ) ), false );
+	}
+	if ( has_action( 'litespeed_purge_url' ) ) {
+		do_action( 'litespeed_purge_url', rtrim( $pageLink, '/' ) );
+		do_action( 'litespeed_purge_url', rtrim( $pageLink, '/' ) . '/' );
+	}
+}
+
+/**
  * Permission callback public API
  * @param WP_REST_Request $request
  * @return bool|WP_Error
@@ -3743,6 +4132,468 @@ function gptranslate_public_permission( WP_REST_Request $request ) {
 }
 
 /**
+ * Whether a text is blank: only whitespace, including &nbsp;, non-breaking and zero-width spaces.
+ * A blank translation key would match everywhere in the page (an empty pattern matches at every position),
+ * so it is never stored nor used.
+ *
+ * @param string $text
+ * @return bool
+ */
+if ( ! function_exists( 'gpt_is_blank_translation_text' ) ) {
+	function gpt_is_blank_translation_text( $text ) {
+		return preg_match( '/^(?:[\s\x{00A0}\x{1680}\x{2000}-\x{200D}\x{2028}\x{2029}\x{202F}\x{205F}\x{2060}\x{3000}\x{FEFF}]|&nbsp;|&#160;|&#xa0;)*$/iu', (string) $text ) === 1;
+	}
+}
+
+/**
+ * Remove from a list of translations (original text => translated text) the entries with a blank key
+ *
+ * @param array $translations
+ * @return array
+ */
+if ( ! function_exists( 'gpt_remove_blank_translation_keys' ) ) {
+	function gpt_remove_blank_translation_keys( $translations ) {
+		if ( ! is_array( $translations ) ) {
+			return $translations;
+		}
+		foreach ( $translations as $key => $value ) {
+			if ( gpt_is_blank_translation_text( (string) $key ) ) {
+				unset( $translations[ $key ] );
+			}
+		}
+		return $translations;
+	}
+}
+
+/**
+ * Clean a translated text before it is stored or rendered: the HTML entities are decoded (also when encoded more than once)
+ * and only then the tags are stripped, so an entity-encoded tag such as &lt;img onerror=...&gt; can never become live markup
+ *
+ * @param mixed $value
+ * @return string
+ */
+if ( ! function_exists( 'gpt_clean_translation_value' ) ) {
+	function gpt_clean_translation_value( $value ) {
+		if ( ! is_scalar( $value ) ) {
+			return '';
+		}
+		$value = (string) $value;
+		for ( $i = 0; $i < 3 && strpos( $value, '&' ) !== false; $i++ ) {
+			$decoded = html_entity_decode( $value, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+			if ( $decoded === $value ) {
+				break;
+			}
+			$value = $decoded;
+		}
+		return wp_strip_all_tags( $value );
+	}
+}
+
+/**
+ * Whether the "Remove inner formatting tags" option uses the "placeholders" mode (value 2): the inline formatting tags are kept and represented by
+ * numbered markers ([[1]]...[[/1]]) in the translation keys. Only with the regex method of the server side translations (or without it).
+ *
+ * @param array $settings
+ *
+ * @return boolean
+ */
+if ( ! function_exists( 'gpt_inline_placeholders_mode' ) ) {
+	function gpt_inline_placeholders_mode( $settings ) {
+		if ( ! is_array( $settings ) || (int) ( isset( $settings['flatten_inner_formatting_tags'] ) ? $settings['flatten_inner_formatting_tags'] : 0 ) !== 2 ) {
+			return false;
+		}
+		return empty( $settings['serverside_translations'] ) || ( isset( $settings['serverside_translations_method'] ) ? $settings['serverside_translations_method'] : 'regex' ) === 'regex';
+	}
+}
+
+if ( ! function_exists( 'gpt_inline_lower' ) ) {
+	function gpt_inline_lower( $text ) {
+		return function_exists( 'mb_strtolower' ) ? mb_strtolower( (string) $text, 'UTF-8' ) : strtolower( (string) $text );
+	}
+}
+
+/**
+ * Whether the markers of a translation are valid for its original text: every marker of the original appears exactly once in the
+ * translation, opened and closed, never nested, and no other marker is present. A translation that is not valid is never applied or
+ * stored: applying it would drop a link or a formatting tag of the page.
+ *
+ * @param string $original
+ * @param mixed $value
+ *
+ * @return boolean
+ */
+if ( ! function_exists( 'gpt_inline_markers_valid' ) ) {
+	function gpt_inline_markers_valid($original, $value) {
+		if (!is_string($original) || !is_string($value)) {
+			return true;
+		}
+		$expected = array();
+		if (preg_match_all('~\[\[(\d+)\]\]~', $original, $found)) {
+			$expected = array_map('intval', $found[1]);
+		}
+		sort($expected);
+		$opened = array();
+		$stripped = preg_replace_callback('~\[\[(\d+)\]\]((?:(?!\[\[/?\d+\]\]).)*)\[\[/\1\]\]~su', function ($matches) use (&$opened) {
+			$opened[] = (int) $matches[1];
+			return $matches[2];
+		}, $value);
+		if ($stripped === null || preg_match('~\[\[/?\d+\]\]~', $stripped)) {
+			return false;
+		}
+		sort($opened);
+
+		return $opened === $expected;
+	}
+}
+
+/**
+ * Translations of the placeholders mode, before they are stored: the entries with markers that are not valid are removed and the
+ * edges of the others are repaired. A list without markers is returned as it is.
+ *
+ * @param string $rawJson
+ *
+ * @return string
+ */
+if ( ! function_exists( 'gpt_inline_prepare_translations_json' ) ) {
+	function gpt_inline_prepare_translations_json($rawJson) {
+		if (!is_string($rawJson) || strpos($rawJson, '[[') === false) {
+			return $rawJson;
+		}
+		$translations = json_decode($rawJson, true);
+		if (!is_array($translations)) {
+			return $rawJson;
+		}
+		foreach ($translations as $original => $translation) {
+			if (strpos((string) $original, '[[') === false && (!is_string($translation) || strpos($translation, '[[') === false)) {
+				continue;
+			}
+			if (!gpt_inline_markers_valid((string) $original, $translation)) {
+				unset($translations[$original]);
+			}
+		}
+		$translations = gpt_fix_translations_edges($translations);
+
+		return json_encode($translations, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+	}
+}
+
+/**
+ * Placeholders mode: convert the markers of a translated text segment back to the tokens of the tags, see localizeInlineTokens().
+ * The markers have already been checked with areInlineMarkersValid(), so every marker has its token.
+ *
+ * @param string $text
+ * @param array $localMap Marker number => token number
+ *
+ * @return string
+ */
+if ( ! function_exists( 'gpt_inline_globalize_markers' ) ) {
+	function gpt_inline_globalize_markers($text, array $localMap) {
+		if (!$localMap) {
+			return $text;
+		}
+		$result = preg_replace_callback('~\[\[(/?)(\d+)\]\]~', function ($matches) use ($localMap) {
+			$number = (int) $matches[2];
+			if (!isset($localMap[$number])) {
+				return '';
+			}
+			return ($matches[1] === '/' ? "\xEE\x80\x82" : "\xEE\x80\x80") . $localMap[$number] . "\xEE\x80\x81";
+		}, $text);
+
+		return $result === null ? $text : $result;
+	}
+}
+
+/**
+ * Repair what the translation engines often drop at the edges of a translation, comparing it with its original
+ * text (same rules of gptInlinePlaceholders.fixEdges() on the client side):
+ * - the space at the start or at the end INSIDE a marker ("like[[1]] Farewell" => "come[[1]] Addio");
+ * - the punctuation right after a closing marker ("[[/1]]. It" => "[[/1]]. È"), when the marker is followed
+ *   directly by a word, or by a space and a capital letter after a period, ! or ?;
+ * - the punctuation at the start of a text followed by a space (". It's" => ". È"), when the translation starts
+ *   with a letter or a digit;
+ * - the punctuation at the end of a text ("Read more:"), when the translation ends with a letter or a digit.
+ *
+ * @param string $original
+ * @param mixed $value
+ *
+ * @return mixed
+ */
+if ( ! function_exists( 'gpt_fix_translation_edges' ) ) {
+	function gpt_fix_translation_edges($original, $value) {
+		if (!is_string($original) || !is_string($value) || $value === '' || $original === $value || strpos($original, '[[') === false) {
+			return $value;
+		}
+		if (preg_match_all('~\[\[(\d+)\]\](.*?)\[\[/\1\]\]~su', $original, $markers, PREG_SET_ORDER | PREG_OFFSET_CAPTURE)) {
+			foreach ($markers as $marker) {
+				$open = '[[' . $marker[1][0] . ']]';
+				$close = '[[/' . $marker[1][0] . ']]';
+				$inner = $marker[2][0];
+				$afterMarker = substr($original, $marker[0][1] + strlen($marker[0][0]));
+				if (preg_match('~^\s~u', $inner) && ($at = strpos($value, $open)) !== false) {
+					$after = substr($value, $at + strlen($open), 1);
+					$before = $at > 0 ? substr($value, $at - 1, 1) : '';
+					if ($after !== '' && !ctype_space($after) && $before !== '' && !ctype_space($before)) {
+						$value = substr($value, 0, $at + strlen($open)) . ' ' . substr($value, $at + strlen($open));
+					}
+				}
+				if (preg_match('~^([.,;:!?\x{2026}]+)(\s+)~u', $afterMarker, $punctuation) && ($at = strpos($value, $close)) !== false) {
+					$rest = substr($value, $at + strlen($close));
+					if (preg_match('~^[\p{L}\p{N}]~u', $rest) || (preg_match('~[.!?\x{2026}]~u', $punctuation[1]) && preg_match('~^\s+\p{Lu}~u', $rest))) {
+						$value = substr($value, 0, $at + strlen($close)) . $punctuation[1] . ' ' . ltrim($rest);
+					}
+				}
+				if (preg_match('~\s$~u', $inner) && ($at = strpos($value, $close)) !== false) {
+					$prev = $at > 0 ? substr($value, $at - 1, 1) : '';
+					$next = substr($value, $at + strlen($close), 1);
+					if ($prev !== '' && !ctype_space($prev) && $next !== '' && !ctype_space($next)) {
+						$value = substr($value, 0, $at) . ' ' . substr($value, $at);
+					}
+				}
+			}
+		}
+		$plainOriginal = preg_replace('~\[\[/?\d+\]\]~', '', $original);
+		$plainValue = preg_replace('~\[\[/?\d+\]\]~', '', $value);
+		if (preg_match('~^(\s*)([.,;:!?\x{2026})\]}\x{00bb}]+)(\s+)~u', $plainOriginal, $lead) && preg_match('~^\s*[\p{L}\p{N}]~u', $plainValue)) {
+			preg_match('~^\s*~u', $value, $ws);
+			$value = $ws[0] . $lead[2] . ' ' . substr($value, strlen($ws[0]));
+		}
+		if (preg_match('~([^\s.,;:!?\x{2026}(\[{\x{00ab}])([.,;:!?\x{2026}]+|\s[(\[{\x{00ab}]+)(\s*)$~u', $plainOriginal, $trail) && preg_match('~[\p{L}\p{N}]\s*$~u', $plainValue)) {
+			preg_match('~\s*$~u', $value, $tws);
+			$value = substr($value, 0, strlen($value) - strlen($tws[0])) . $trail[2] . $tws[0];
+		}
+
+		return $value;
+	}
+}
+
+/**
+ * fixTranslationEdges() on every translation of a list (original text => translation)
+ *
+ * @param mixed $translations
+ *
+ * @return mixed
+ */
+if ( ! function_exists( 'gpt_fix_translations_edges' ) ) {
+	function gpt_fix_translations_edges($translations) {
+		if (!is_array($translations)) {
+			return $translations;
+		}
+		foreach ($translations as $original => $translation) {
+			$translations[$original] = gpt_fix_translation_edges((string) $original, $translation);
+		}
+
+		return $translations;
+	}
+}
+
+/**
+ * Placeholders mode: replace the inline formatting elements of the HTML with tokens that are plain text,
+ * so that the sentence becomes a single text segment, storing the original tags to restore them later.
+ * Same rules of the client side: a tag of the list, containing only text (no nested tags), not empty,
+ * without the nogptranslate class. Single pass, so an element containing a tokenized one is not tokenized.
+ * Tokens: U+E000 n U+E001 (opening tag n) and U+E002 n U+E001 (closing tag n), UTF-8 private use characters.
+ *
+ * @param string $html
+ * @param array $tags
+ * @param array $store Original tags, by token number
+ *
+ * @return string
+ */
+if ( ! function_exists( 'gpt_inline_tokenize_tags' ) ) {
+	function gpt_inline_tokenize_tags($html, array $tags, array &$store) {
+		$tags = array_values(array_filter(array_map(function ($tag) {
+			return strtolower(trim($tag));
+		}, $tags), 'strlen'));
+		if (!$tags) {
+			return $html;
+		}
+
+		$alternation = implode('|', array_map(function ($tag) {
+			return preg_quote($tag, '~');
+		}, $tags));
+		// A tag containing only text, or containing only another tag of the list containing only text (e.g.
+		// <a href="..."><strong>text</strong></a>): the marker wraps both, only the text is translated
+		$result = preg_replace_callback('~<(' . $alternation . ')(\s[^>]*)?>(?:<(' . $alternation . ')(\s[^>]*)?>([^<]*)</\3\s*>|([^<]*))</\1\s*>~i', function ($matches) use (&$store) {
+			$nested = isset($matches[3]) && $matches[3] !== '';
+			$text = $nested ? $matches[5] : (isset($matches[6]) ? $matches[6] : '');
+			// Empty elements (e.g. icon fonts <i class="fa ..."></i>) are kept as they are
+			if (trim(str_replace(['&nbsp;', "\xc2\xa0"], '', $text)) === '') {
+				return $matches[0];
+			}
+			foreach (array(2, 4) as $attributesGroup) {
+				if (!empty($matches[$attributesGroup]) && preg_match('~\bclass\s*=\s*(["\'])[^"\']*\bnogptranslate\b~i', $matches[$attributesGroup])) {
+					return $matches[0];
+				}
+			}
+			$number = count($store);
+			$store[$number] = [
+				'open' => '<' . $matches[1] . (isset($matches[2]) ? $matches[2] : '') . '>' . ($nested ? '<' . $matches[3] . $matches[4] . '>' : ''),
+				'close' => ($nested ? '</' . $matches[3] . '>' : '') . '</' . $matches[1] . '>'
+			];
+			return "\xEE\x80\x80" . $number . "\xEE\x80\x81" . $text . "\xEE\x80\x82" . $number . "\xEE\x80\x81";
+		}, $html);
+
+		return $result === null ? $html : $result;
+	}
+}
+
+/**
+ * Placeholders mode: convert the tokens of a text segment to the markers numbered from 1 in the segment,
+ * as the client side builds the translation keys: "Read the [[1]]full guide[[/1]] first"
+ *
+ * @param string $text
+ * @param array $localMap Marker number => token number
+ *
+ * @return string
+ */
+if ( ! function_exists( 'gpt_inline_localize_tokens' ) ) {
+	function gpt_inline_localize_tokens($text, array &$localMap) {
+		$localMap = [];
+		if (strpos($text, "\xEE\x80") === false) {
+			return $text;
+		}
+
+		$result = preg_replace_callback('~\xEE\x80\x80(\d+)\xEE\x80\x81|\xEE\x80\x82(\d+)\xEE\x80\x81~', function ($matches) use (&$localMap) {
+			if (isset($matches[2]) && $matches[2] !== '') {
+				$number = array_search((int) $matches[2], $localMap, true);
+				return '[[/' . ($number === false ? 0 : $number) . ']]';
+			}
+			$number = count($localMap) + 1;
+			$localMap[$number] = (int) $matches[1];
+			return '[[' . $number . ']]';
+		}, $text);
+
+		return $result === null ? $text : $result;
+	}
+}
+
+/**
+ * Placeholders mode: restore the original tags in place of the tokens
+ *
+ * @param string $html
+ * @param array $store Original tags, by token number
+ *
+ * @return string
+ */
+if ( ! function_exists( 'gpt_inline_restore_tokens' ) ) {
+	function gpt_inline_restore_tokens($html, array $store) {
+		if (!$store) {
+			return $html;
+		}
+
+		$result = preg_replace_callback('~\xEE\x80\x80(\d+)\xEE\x80\x81|\xEE\x80\x82(\d+)\xEE\x80\x81~', function ($matches) use ($store) {
+			if (isset($matches[2]) && $matches[2] !== '') {
+				return isset($store[(int) $matches[2]]) ? $store[(int) $matches[2]]['close'] : '';
+			}
+			return isset($store[(int) $matches[1]]) ? $store[(int) $matches[1]]['open'] : '';
+		}, $html);
+
+		return $result === null ? $html : $result;
+	}
+}
+
+/**
+ * Placeholders mode: normalized form of a text with markers, to find its translation as a whole
+ * (same normalization of the client side keys: collapsed whitespace, trimmed)
+ *
+ * @param string $text
+ * @param boolean $caseInsensitive
+ *
+ * @return string
+ */
+if ( ! function_exists( 'gpt_inline_normalize_key' ) ) {
+	function gpt_inline_normalize_key($text, $caseInsensitive, $matchQuotes = true) {
+		// The client side keys come from textContent: HTML entities decoded (&rsquo; &ndash; &quot; &#39;...)
+		$text = html_entity_decode((string) $text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+		$text = trim(preg_replace('~(?:\s|\xC2\xA0)+~', ' ', $text));
+		if ($matchQuotes) {
+			$text = str_replace('"', "'", $text);
+		}
+		return $caseInsensitive ? gpt_inline_lower($text) : $text;
+	}
+}
+
+/**
+ * URL to store as page link or as translated alias (rotta REST di salvataggio). The parameters that never identify a page (campaign, click and
+ * referral tracking, cache busting: same rules of gpt_is_ignored_query_param() of the server side translations, plus the names set in the
+ * "Ignored query string parameters" option) are removed, the other parameters are kept. A page link keeps the fragment unless the "Ignored URL
+ * fragments" option ignores it; a translated alias never has the fragment, and with "Ignore query string" it has no query string at all.
+ *
+ * @param string $url
+ * @param boolean $isAlias
+ *
+ * @return string
+ */
+if ( ! function_exists( 'gpt_clean_url_to_store' ) ) {
+	function gpt_clean_url_to_store( $url, $isAlias ) {
+		$url = (string) $url;
+		if ( $url === '' ) {
+			return $url;
+		}
+		$options = (array) get_option( 'gptranslate_options', array() );
+		$names = array( 'highlight', 'gclid', 'gbraid', 'wbraid', 'dclid', 'msclkid', 'fbclid', 'yclid', 'ttclid', 'twclid', 'igshid',
+				'li_fat_id', 'mc_cid', 'mc_eid', '_ga', '_gl', '_hsenc', '_hsmi', 'srsltid', 'gad_source', 'gad_campaignid' );
+		$prefixes = array( 'utm_', 'fb_', 'x-wblr-', '__cf_chl_' );
+		foreach ( explode( ',', strtolower( (string) ( isset( $options['ignored_query_params'] ) ? $options['ignored_query_params'] : '' ) ) ) as $configured ) {
+			$configured = trim( $configured );
+			if ( $configured === '' ) {
+				continue;
+			}
+			if ( substr( $configured, -1 ) === '*' ) {
+				if ( strlen( $configured ) > 1 ) {
+					$prefixes[] = substr( $configured, 0, -1 );
+				}
+			} else {
+				$names[] = $configured;
+			}
+		}
+		$fragment = '';
+		$hashPos = strpos( $url, '#' );
+		if ( $hashPos !== false ) {
+			$fragment = substr( $url, $hashPos );
+			$url = substr( $url, 0, $hashPos );
+		}
+		$queryPos = strpos( $url, '?' );
+		if ( $queryPos !== false ) {
+			$base = substr( $url, 0, $queryPos );
+			$kept = array();
+			foreach ( explode( '&', substr( $url, $queryPos + 1 ) ) as $pair ) {
+				$name = strtolower( preg_replace( '~\[.*$~', '', urldecode( (string) strtok( $pair, '=' ) ) ) );
+				$ignored = in_array( $name, $names, true );
+				foreach ( $prefixes as $prefix ) {
+					if ( $ignored ) {
+						break;
+					}
+					$ignored = strpos( $name, $prefix ) === 0;
+				}
+				if ( $pair !== '' && ! $ignored ) {
+					$kept[] = $pair;
+				}
+			}
+			$url = $base . ( $kept ? '?' . implode( '&', $kept ) : '' );
+		}
+		if ( $isAlias ) {
+			if ( ! empty( $options['ignore_querystring'] ) && ( $queryPos = strpos( $url, '?' ) ) !== false ) {
+				$url = substr( $url, 0, $queryPos );
+			}
+			return $url;
+		}
+		if ( $fragment !== '' ) {
+			$ignoredFragments = array_filter( array_map( 'trim', explode( ',', strtolower( (string) ( isset( $options['ignored_url_fragments'] ) ? $options['ignored_url_fragments'] : '' ) ) ) ), 'strlen' );
+			$fragmentName = strtolower( urldecode( substr( $fragment, 1 ) ) );
+			foreach ( $ignoredFragments as $ignoredFragment ) {
+				if ( $ignoredFragment === '*' || $ignoredFragment === $fragmentName || ( substr( $ignoredFragment, -1 ) === '*' && strpos( $fragmentName, substr( $ignoredFragment, 0, -1 ) ) === 0 ) ) {
+					$fragment = '';
+					break;
+				}
+			}
+		}
+
+		return $url . $fragment;
+	}
+}
+
+/**
  * Normalize WP URL
  * @param string $url
  * @return string
@@ -3769,6 +4620,119 @@ function gpt_trailingslashit_url($url) {
 }
 
 /**
+ * Build a best-effort language-prefixed URL for a page that has no translated
+ * URL alias yet (e.g. "Rewrite URL alias for translated pages" is disabled).
+ * Used only by the sitemap when "sitemap_include_untranslated_alias" is enabled.
+ *
+ * @param string $pagelink The original-language page URL/path stored in the DB.
+ * @param string $languagetranslated The target language code.
+ * @param array $settings Plugin options.
+ * @return string
+ */
+function gpt_build_fallback_translated_url($pagelink, $languagetranslated, $settings) {
+	// Resolve a custom URL prefix for this language, if configured (e.g. uk:ua)
+	$langSegment = $languagetranslated;
+	$customPrefixSegments = [];
+	foreach (explode(',', $settings['custom_url_prefixes'] ?? '') as $mapping) {
+		$parts = explode(':', trim($mapping));
+		if (count($parts) === 2) {
+			if (strtolower(trim($parts[0])) === strtolower($languagetranslated)) {
+				$langSegment = trim($parts[1]);
+			}
+			if (trim($parts[1]) !== '') {
+				$customPrefixSegments[] = strtolower(trim($parts[1]));
+			}
+		}
+	}
+
+	$parsed = wp_parse_url($pagelink);
+	$path = isset($parsed['path']) ? $parsed['path'] : $pagelink;
+	$query = isset($parsed['query']) ? '?' . $parsed['query'] : '';
+	$path = '/' . ltrim($path, '/');
+
+	$homePath = '';
+	if (!empty($settings['subfolder_installation'])) {
+		$homePath = wp_parse_url(home_url(), PHP_URL_PATH);
+		$homePath = $homePath ? '/' . trim($homePath, '/') : '';
+		if ($homePath && strpos($path, $homePath) === 0) {
+			$path = substr($path, strlen($homePath));
+		}
+	}
+
+	// $pagelink is the CURRENT browser URL, which already carries a language prefix
+	// (e.g. /it/...) whenever URL-based language switching is active - even without
+	// alias rewriting, which only concerns the content slug, not this prefix. So the
+	// existing prefix must be REPLACED, not blindly prepended, or it doubles up into
+	// e.g. /it/it/. Recognize it the same way the client-side JS does: any enabled
+	// target language, the source language, or a configured custom prefix segment.
+	$knownLanguageCodes = array_unique(array_filter(array_merge(
+		gptranslate_get_available_languages(),
+		[ strtolower($settings['language'] ?? '') ],
+		$customPrefixSegments
+	)));
+
+	$pathParts = explode('/', ltrim($path, '/'));
+	if (isset($pathParts[0]) && in_array(strtolower($pathParts[0]), $knownLanguageCodes, true)) {
+		$pathParts[0] = $langSegment;
+	} else {
+		array_unshift($pathParts, $langSegment);
+	}
+	$newPath = '/' . implode('/', $pathParts);
+
+	return home_url($newPath . $query);
+}
+
+/**
+ * Build the canonical original-language URL for a translated page, for inclusion
+ * in the unfiltered ("all languages") sitemap alongside its translations.
+ * With "Omit prefix for original language" enabled, any language prefix already
+ * present in $pagelink is stripped instead of replaced, since the original
+ * language is never served under a prefix in that mode.
+ */
+function gpt_build_original_language_url($pagelink, $settings) {
+	$sourceLanguage = strtolower($settings['language'] ?? 'en');
+
+	if (empty($settings['omit_prefix_original_language'])) {
+		return gpt_build_fallback_translated_url($pagelink, $sourceLanguage, $settings);
+	}
+
+	$parsed = wp_parse_url($pagelink);
+	$path = isset($parsed['path']) ? $parsed['path'] : $pagelink;
+	$query = isset($parsed['query']) ? '?' . $parsed['query'] : '';
+	$path = '/' . ltrim($path, '/');
+
+	$homePath = '';
+	if (!empty($settings['subfolder_installation'])) {
+		$homePath = wp_parse_url(home_url(), PHP_URL_PATH);
+		$homePath = $homePath ? '/' . trim($homePath, '/') : '';
+		if ($homePath && strpos($path, $homePath) === 0) {
+			$path = substr($path, strlen($homePath));
+		}
+	}
+
+	$customPrefixSegments = [];
+	foreach (explode(',', $settings['custom_url_prefixes'] ?? '') as $mapping) {
+		$parts = explode(':', trim($mapping));
+		if (count($parts) === 2 && trim($parts[1]) !== '') {
+			$customPrefixSegments[] = strtolower(trim($parts[1]));
+		}
+	}
+	$knownLanguageCodes = array_unique(array_filter(array_merge(
+		gptranslate_get_available_languages(),
+		[ $sourceLanguage ],
+		$customPrefixSegments
+	)));
+
+	$pathParts = explode('/', ltrim($path, '/'));
+	if (isset($pathParts[0]) && in_array(strtolower($pathParts[0]), $knownLanguageCodes, true)) {
+		array_shift($pathParts);
+	}
+	$newPath = '/' . implode('/', $pathParts);
+
+	return home_url($newPath . $query);
+}
+
+/**
  * Callback per GET/STORE translations via REST.
  * Frontend API
  *
@@ -3790,6 +4754,9 @@ function gpt_handle_request( WP_REST_Request $request ) {
 	$task               = sanitize_text_field( $params['task']                ?? '' );
 	$pageLink           = esc_url_raw( $params['pagelink']            ?? '' );
 	$translatedAlias    = esc_url_raw( $params['translated_alias']    ?? '' );
+	// Parameters that never identify a page (tracking...) and the fragment are not part of the stored URLs
+	$pageLink           = gpt_clean_url_to_store( $pageLink, false );
+	$translatedAlias    = gpt_clean_url_to_store( $translatedAlias, true );
 	$languageOriginal   = sanitize_text_field( $params['language_original']   ?? '' );
 	$languageTranslated = sanitize_text_field( $params['language_translated'] ?? '' );
 	$translationEngine  = sanitize_text_field( $params['translation_engine']  ?? '' );
@@ -3818,13 +4785,37 @@ function gpt_handle_request( WP_REST_Request $request ) {
 		} else {
 			$fullTranslations = wp_json_encode( (array) $rawFull );
 		}
-		
+
 		if ( is_string( $rawAlt ) && json_decode( $rawAlt ) !== null ) {
 			$altTranslations = $rawAlt;
 		} else {
 			$altTranslations = wp_json_encode( (array) $rawAlt );
 		}
-		
+
+		// Strip HTML tags from translation values before storing to prevent stored XSS
+		// Entries with a blank key (only whitespace, nbsp, zero-width) are dropped: they would match everywhere in the page
+		$_decodedFull = json_decode( $fullTranslations, true );
+		if ( is_array( $_decodedFull ) ) {
+			$fullTranslations = wp_json_encode( array_map( 'gpt_clean_translation_value', gpt_remove_blank_translation_keys( $_decodedFull ) ) );
+		}
+		$_decodedAlt = json_decode( $altTranslations, true );
+		if ( is_array( $_decodedAlt ) ) {
+			$altTranslations = wp_json_encode( array_map( 'gpt_clean_translation_value', gpt_remove_blank_translation_keys( $_decodedAlt ) ) );
+		}
+		unset( $_decodedFull, $_decodedAlt );
+		// Placeholders mode: translations with invalid markers are never stored, the edges of the others are repaired
+		if ( gpt_inline_placeholders_mode( (array) get_option( 'gptranslate_options', array() ) ) ) {
+			$fullTranslations = gpt_inline_prepare_translations_json( $fullTranslations );
+		}
+
+		// If the translation service failed, timed out or was rate-limited, the client can end up
+		// calling storetranslations with an effectively empty payload. Saving that as a real record
+		// would permanently mark the page as "already translated" (an empty row still matches on
+		// gettranslations), so it would never be retried again. Detect this and skip the write,
+		// leaving the page untranslated so a future visit/crawl attempts it again.
+		$decodedFullForEmptyCheck = json_decode( $fullTranslations, true );
+		$isEmptyTranslationsPayload = empty( $decodedFullForEmptyCheck ) || ! is_array( $decodedFullForEmptyCheck );
+
 		// Check if record already exists
 		$existing = $wpdb->get_var( $wpdb->prepare( // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 			"SELECT id FROM {$table}" . // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Dynamic query built with placeholders, safely prepared
@@ -3855,10 +4846,14 @@ function gpt_handle_request( WP_REST_Request $request ) {
 
 						// If lock_translations enabled: preserve existing (even more conservative on incremental)
 						// If lock_translations disabled: allow updates to existing translations
+						// IMPORTANT: array_replace, never array_merge. json_decode turns a numeric-looking
+						// key such as "1" into the integer key 1, and array_merge RENUMBERS integer keys:
+						// the entry is detached from its text and a new one is appended on every merge, so
+						// the record grows by one junk row per page view until the page times out.
 						if ( !empty($opts['lock_translations']) ) {
-							$merged_trans = array_merge( $new_trans, $existing_trans );  // existing wins
+							$merged_trans = array_replace( $new_trans, $existing_trans );  // existing wins
 						} else {
-							$merged_trans = array_merge( $existing_trans, $new_trans );  // new wins (updates)
+							$merged_trans = array_replace( $existing_trans, $new_trans );  // new wins (updates)
 						}
 
 						$update_data = [
@@ -3879,6 +4874,10 @@ function gpt_handle_request( WP_REST_Request $request ) {
 					} else {
 						$response['result'] = false;
 					}
+				} elseif ( $isEmptyTranslationsPayload ) {
+					// Full (non-incremental) update with an empty payload: never overwrite existing,
+					// possibly good, translations with nothing - leave the record untouched.
+					$response['result'] = false;
 				} else {
 					// Full (non-incremental) update: protected by lock_translations setting
 					if ( !empty($opts['lock_translations']) ) {
@@ -3902,6 +4901,11 @@ function gpt_handle_request( WP_REST_Request $request ) {
 						$response['result'] = ( $updated !== false );
 					}
 				}
+			} elseif ( $isEmptyTranslationsPayload ) {
+				// INSERT with an empty payload (translation failed/timed out/rate-limited): don't
+				// create a record at all, so the page stays untranslated and gets retried later
+				// instead of being permanently "stuck" on an empty translation.
+				$response['result'] = false;
 			} else {
 				// INSERT
 				$insert_data = [
@@ -3922,10 +4926,22 @@ function gpt_handle_request( WP_REST_Request $request ) {
 						[ '%s','%s','%s','%s','%s','%s','%d','%s','%s' ]
 					);
 				$response['result'] = ( $inserted !== false );
+
+				// New translation with a translated alias: the page in this language at its original URL (e.g. /fr/page/) may be stored by
+				// LiteSpeed Cache from before, so that it keeps being served instead of redirecting to the translated alias: purge it
+				if ( $inserted !== false && $retriggerTranslation !== 1 ) {
+					gpt_purge_litespeed_original_url( $pageLink, $translatedAlias, $opts );
+				}
 			}
 		} else {
 			$response['result'] = true;
 		}
+	} elseif ($task === 'gettoken') {
+		// Fresh nonce for storetranslations: the one printed in the page is wrong when the page is served by a page cache (LiteSpeed...)
+		// for longer than the life of the nonce. Used with the "Page cache compatibility" option, never cached
+		$response['result'] = true;
+		$response['token']  = wp_create_nonce( 'wp_rest' );
+		nocache_headers();
 	} elseif ($task === 'gettranslations') {
 		$opts = get_option('gptranslate_options', []);
 		if (!empty($opts['realtime_translations']) || $retriggerTranslation === 1) {
@@ -4021,9 +5037,12 @@ function gpt_handle_request( WP_REST_Request $request ) {
 		
 		foreach ( $rows as $row ) {
 			$currentTranslations = json_decode( $row->$translationType, true );
-			
-			if ( is_array( $currentTranslations ) && array_key_exists( $original, $currentTranslations ) ) {
-				// Aggiorna la traduzione e salva
+
+			// No array_key_exists gate: this also ADDS the pair to records that never had this
+			// key, not just updates records that already had it - lets one Sync click propagate
+			// a brand-new original/translation pair (e.g. a site-wide menu label) to every page,
+			// instead of only correcting existing occurrences.
+			if ( is_array( $currentTranslations ) ) {
 				$currentTranslations[ $original ] = $translated;
 				$jsonUpdated = wp_json_encode( $currentTranslations );
 				
@@ -4120,12 +5139,24 @@ function gpt_handle_request( WP_REST_Request $request ) {
 						}
 					}
 					
+					// Skip malformed entries: if the pagelink (or, on the swapped
+					// languageOriginal branch, the translated_alias standing in for it)
+					// has no real host, the record's underlying DB column was empty and
+					// this would otherwise surface as a bare "https://" key/value, which
+					// the client could mistake for a valid translated URL and use it as
+					// a broken link instead of leaving the original URL untouched.
+					$encodedPagelinkHost = wp_parse_url($encodedPagelink, PHP_URL_HOST);
+					$encodedAliasHost = !empty($encodedAlias) ? wp_parse_url($encodedAlias, PHP_URL_HOST) : null;
+					if (empty($encodedPagelinkHost) || (!empty($encodedAlias) && empty($encodedAliasHost))) {
+						continue;
+					}
+
 					$encodedResult[$encodedPagelink] = [
 							'pagelink' => $encodedPagelink,
 							'translated_alias' => $encodedAlias
 					];
 				}
-				
+
 				$response['result'] = true;
 				$response['translated_aliases'] = $encodedResult;
 				
@@ -4185,7 +5216,6 @@ function gpt_handle_request( WP_REST_Request $request ) {
 			}
 			
 			$httpCode = curl_getinfo( $ch, CURLINFO_HTTP_CODE );
-			curl_close( $ch );
 			
 			if ( $httpCode >= 400 ) {
 				throw new Exception( 'DeepSeek API HTTP error: ' . $httpCode );
@@ -4197,6 +5227,133 @@ function gpt_handle_request( WP_REST_Request $request ) {
 			echo $apiResponse;
 			exit;
 			
+		} catch ( Exception $e ) {
+			// FALLBACK SAFE RESPONSE (OpenAI-compatible)
+			header('Content-Type: application/json; charset=utf-8');
+			echo wp_json_encode([
+				'choices' => [[
+					'finish_reason' => 'error',
+					'message' => [
+						'role'    => 'assistant',
+						'content' => ''
+					]
+				]]
+			]);
+			exit;
+		}
+	} elseif ( $task === 'chatgpttranslations' ) {
+		// Server-side proxy for ChatGPT - always used, keeps the
+		// OpenAI API key on the server instead of exposing it to the browser, same approach
+		// already used for DeepSeek/Grok/Gemini/Claude/DeepL/Google Cloud Translation below.
+		try {
+			// Read raw JSON payload sent from JS
+			$rawInput = file_get_contents( 'php://input' );
+			$requestData = json_decode( $rawInput, true );
+
+			if ( ! $requestData || empty( $requestData['messages'] ) ) {
+				throw new Exception( 'Invalid ChatGPT request payload' );
+			}
+
+			// Get plugin options
+			$opts = get_option( 'gptranslate_options', [] );
+
+			$chatgptApiKeyServer = $opts['chatgpt_apikey'] ?? '';
+			$chatgptModelServer  = $opts['chatgpt_model']  ?? 'gpt-5.6-sol';
+
+			if ( empty( $chatgptApiKeyServer ) ) {
+				throw new Exception( 'ChatGPT API key not configured' );
+			}
+
+			// Same per-model token budget as the client-side request builder in
+			// assets/js/gptranslate.js, so switching to server-side mode doesn't change
+			// translation quality/limits - only where the request originates from.
+			switch ( $chatgptModelServer ) {
+				case 'gpt-3.5-turbo':
+					$maxTokens = 3000;
+					break;
+				case 'gpt-4':
+					$maxTokens = 7500;
+					break;
+				case 'gpt-4o':
+					$maxTokens = 15000;
+					break;
+				case 'gpt-4o-mini':
+					$maxTokens = 7500;
+					break;
+				case 'gpt-4.1':
+					$maxTokens = 30000;
+					break;
+				case 'gpt-4.1-mini':
+					$maxTokens = 15000;
+					break;
+				case 'gpt-5':
+					$maxTokens = 30000;
+					break;
+				case 'gpt-5-mini':
+					$maxTokens = 16000;
+					break;
+				case 'gpt-5-nano':
+					$maxTokens = 16000;
+					break;
+				case 'gpt-5.6-sol':
+				case 'gpt-5.6-terra':
+				case 'gpt-5.6-luna':
+					$maxTokens = 16000;
+					break;
+				default:
+					// Valore di fallback
+					$maxTokens = 3000;
+			}
+
+			// Match the major version number (gpt-5, gpt-5.5, gpt-6-astra, a future gpt-7, ...) -
+			// same detection already used for the Test API Key request above.
+			$gptMajorMatch = array();
+			$isGpt5Plus = (preg_match('/^gpt-(\d+)/', $chatgptModelServer, $gptMajorMatch) === 1) && ((int) $gptMajorMatch[1] >= 5);
+			$isGpt41 = (strpos($chatgptModelServer, 'gpt-4.1') === 0);
+			$tokenParam = ($isGpt41 || $isGpt5Plus) ? 'max_completion_tokens' : 'max_tokens';
+
+			$payload = [
+					'model'     => $chatgptModelServer,
+					'messages'  => $requestData['messages'],
+					$tokenParam => $maxTokens,
+			];
+
+			if ( ! $isGpt41 && ! $isGpt5Plus ) {
+				// Reasoning models (gpt-4.1+/gpt-5+) don't accept a custom temperature
+				$payload['temperature'] = 0.5;
+			}
+
+			// Call OpenAI API
+			$ch = curl_init( 'https://api.openai.com/v1/chat/completions' );
+			curl_setopt_array( $ch, [
+					CURLOPT_POST           => true,
+					CURLOPT_RETURNTRANSFER => true,
+					CURLOPT_HTTPHEADER     => [
+							'Content-Type: application/json',
+							'Authorization: Bearer ' . $chatgptApiKeyServer,
+					],
+					CURLOPT_POSTFIELDS     => wp_json_encode( $payload ),
+					CURLOPT_TIMEOUT        => 60,
+			] );
+
+			$apiResponse = curl_exec( $ch );
+
+			if ( $apiResponse === false ) {
+				throw new Exception( 'ChatGPT cURL error: ' . curl_error( $ch ) );
+			}
+
+			$httpCode = curl_getinfo( $ch, CURLINFO_HTTP_CODE );
+
+			if ( $httpCode >= 400 ) {
+				throw new Exception( 'ChatGPT API HTTP error: ' . $httpCode );
+			}
+
+			// IMPORTANT:
+			// Return the ChatGPT response EXACTLY as the API returns it
+			header( 'Content-Type: application/json; charset=utf-8' );
+			echo $apiResponse;
+			exit;
+
 		} catch ( Exception $e ) {
 			// FALLBACK SAFE RESPONSE (OpenAI-compatible)
 			header('Content-Type: application/json; charset=utf-8');
@@ -4229,11 +5386,20 @@ function gpt_handle_request( WP_REST_Request $request ) {
 			
 			$sourceLanguage = sanitize_text_field ( $params ['source_lang'] ?? 'auto');
 			$targetLanguage = sanitize_text_field ( $params ['target_lang'] ?? 'EN');
-			
+
+			// Map GPTranslate internal codes to DeepL API codes (zt = Traditional Chinese = ZH-HANT)
+			$deeplLangMap = [ 'zt' => 'ZH-HANT', 'zh' => 'ZH' ];
+			$deeplSourceLang = $deeplLangMap[ strtolower( $sourceLanguage ) ] ?? strtoupper( $sourceLanguage );
+			$deeplTargetLang = $deeplLangMap[ strtolower( $targetLanguage ) ] ?? strtoupper( $targetLanguage );
+			// DeepL does not accept ZH-HANT/ZH-HANS as source_lang; use ZH instead
+			if ( in_array( $deeplSourceLang, [ 'ZH-HANT', 'ZH-HANS' ] ) ) {
+				$deeplSourceLang = 'ZH';
+			}
+
 			// Build query string manually - DeepL requires repeated "text" params (not text[0], text[1])
 			$queryParts = [ ];
-			$queryParts [] = 'source_lang=' . urlencode ( strtoupper ( $sourceLanguage ) );
-			$queryParts [] = 'target_lang=' . urlencode ( strtoupper ( $targetLanguage ) );
+			$queryParts [] = 'source_lang=' . urlencode ( $deeplSourceLang );
+			$queryParts [] = 'target_lang=' . urlencode ( $deeplTargetLang );
 			
 			foreach ( $params ['texts'] as $text ) {
 				$queryParts [] = 'text=' . urlencode ( $text );
@@ -4263,7 +5429,6 @@ function gpt_handle_request( WP_REST_Request $request ) {
 			}
 			
 			$httpCode = curl_getinfo ( $ch, CURLINFO_HTTP_CODE );
-			curl_close ( $ch );
 			
 			if ($httpCode >= 400) {
 				throw new Exception ( 'DeepL API HTTP error: ' . $httpCode . ' - ' . $apiResponse );
@@ -4278,8 +5443,271 @@ function gpt_handle_request( WP_REST_Request $request ) {
 					'message' => $e->getMessage ()
 			] );
 		}
+	} elseif ( $task === 'groktranslations' ) {
+		// Server-side proxy for xAI Grok (CVE-2026-89278 fix), same OpenAI-compatible chat
+		// completions shape as ChatGPT/DeepSeek above, so the key never reaches the browser.
+		try {
+			$rawInput = file_get_contents( 'php://input' );
+			$requestData = json_decode( $rawInput, true );
+
+			if ( ! $requestData || empty( $requestData['messages'] ) ) {
+				throw new Exception( 'Invalid Grok request payload' );
+			}
+
+			$opts = get_option( 'gptranslate_options', [] );
+
+			$grokApiKey = $opts['chatgpt_apikey'] ?? '';
+			$grokModel  = $opts['chatgpt_model']  ?? 'grok-2';
+
+			if ( empty( $grokApiKey ) ) {
+				throw new Exception( 'Grok API key not configured' );
+			}
+
+			// max_tokens is forwarded from the client's own per-model computation (same switch
+			// table used for gpt-*; grok-* isn't explicitly mapped there, so it was always 3000
+			// in the pre-fix direct-call code - matched here via a 3000 fallback for parity).
+			$grokMaxTokens = isset( $requestData['max_tokens'] ) ? (int) $requestData['max_tokens'] : 3000;
+
+			$payload = [
+					'model'       => $grokModel,
+					'messages'    => $requestData['messages'],
+					'max_tokens'  => $grokMaxTokens,
+					'temperature' => 0.5,
+			];
+
+			$ch = curl_init( 'https://api.x.ai/v1/chat/completions' );
+			curl_setopt_array( $ch, [
+					CURLOPT_POST           => true,
+					CURLOPT_RETURNTRANSFER => true,
+					CURLOPT_HTTPHEADER     => [
+							'Content-Type: application/json',
+							'Authorization: Bearer ' . $grokApiKey,
+					],
+					CURLOPT_POSTFIELDS     => wp_json_encode( $payload ),
+					CURLOPT_TIMEOUT        => 60,
+			] );
+
+			$apiResponse = curl_exec( $ch );
+
+			if ( $apiResponse === false ) {
+				throw new Exception( 'Grok cURL error: ' . curl_error( $ch ) );
+			}
+
+			$httpCode = curl_getinfo( $ch, CURLINFO_HTTP_CODE );
+
+			if ( $httpCode >= 400 ) {
+				throw new Exception( 'Grok API HTTP error: ' . $httpCode );
+			}
+
+			// Return the Grok response EXACTLY as the API returns it
+			header( 'Content-Type: application/json; charset=utf-8' );
+			echo $apiResponse;
+			exit;
+
+		} catch ( Exception $e ) {
+			header( 'Content-Type: application/json; charset=utf-8' );
+			echo wp_json_encode( [
+				'choices' => [ [
+					'finish_reason' => 'error',
+					'message' => [
+						'role'    => 'assistant',
+						'content' => ''
+					]
+				] ]
+			] );
+			exit;
+		}
+	} elseif ( $task === 'geministranslations' ) {
+		// Server-side proxy for Gemini (CVE-2026-89278 fix). The response is returned exactly
+		// as Gemini sends it, so the client's existing facade code
+		// (aiResponse.candidates[0].content.parts[0].text) works unchanged whether the
+		// response came via the old direct browser call or this proxy.
+		try {
+			$rawInput = file_get_contents( 'php://input' );
+			$requestData = json_decode( $rawInput, true );
+
+			if ( ! $requestData || empty( $requestData['contents'] ) ) {
+				throw new Exception( 'Invalid Gemini request payload' );
+			}
+
+			$opts = get_option( 'gptranslate_options', [] );
+
+			$geminiApiKey = $opts['chatgpt_apikey'] ?? '';
+			$geminiModel  = $opts['chatgpt_model']  ?? 'gemini-1.5-flash';
+
+			if ( empty( $geminiApiKey ) ) {
+				throw new Exception( 'Gemini API key not configured' );
+			}
+
+			// Same preview/stable version selection already used client-side.
+			$apiVersion = ( strpos( $geminiModel, '-preview' ) !== false ) ? 'v1beta' : 'v1';
+			$geminiUrl  = 'https://generativelanguage.googleapis.com/' . $apiVersion . '/models/' . rawurlencode( $geminiModel ) . ':generateContent';
+
+			$ch = curl_init( $geminiUrl );
+			curl_setopt_array( $ch, [
+					CURLOPT_POST           => true,
+					CURLOPT_RETURNTRANSFER => true,
+					CURLOPT_HTTPHEADER     => [
+							'Content-Type: application/json',
+							'x-goog-api-key: ' . $geminiApiKey,
+					],
+					CURLOPT_POSTFIELDS     => wp_json_encode( [ 'contents' => $requestData['contents'] ] ),
+					CURLOPT_TIMEOUT        => 60,
+			] );
+
+			$apiResponse = curl_exec( $ch );
+
+			if ( $apiResponse === false ) {
+				throw new Exception( 'Gemini cURL error: ' . curl_error( $ch ) );
+			}
+
+			$httpCode = curl_getinfo( $ch, CURLINFO_HTTP_CODE );
+
+			if ( $httpCode >= 400 ) {
+				throw new Exception( 'Gemini API HTTP error: ' . $httpCode );
+			}
+
+			header( 'Content-Type: application/json; charset=utf-8' );
+			echo $apiResponse;
+			exit;
+
+		} catch ( Exception $e ) {
+			header( 'Content-Type: application/json; charset=utf-8' );
+			echo wp_json_encode( [ 'candidates' => [] ] );
+			exit;
+		}
+	} elseif ( $task === 'claudetranslations' ) {
+		// Server-side proxy for Claude (CVE-2026-89278 fix), keeps the Anthropic API key on
+		// the server instead of the browser.
+		try {
+			$rawInput = file_get_contents( 'php://input' );
+			$requestData = json_decode( $rawInput, true );
+
+			if ( ! $requestData || empty( $requestData['messages'] ) ) {
+				throw new Exception( 'Invalid Claude request payload' );
+			}
+
+			$opts = get_option( 'gptranslate_options', [] );
+
+			$claudeApiKey = $opts['chatgpt_apikey'] ?? '';
+			$claudeModel  = $opts['chatgpt_model']  ?? 'claude-3-5-sonnet-latest';
+
+			if ( empty( $claudeApiKey ) ) {
+				throw new Exception( 'Claude API key not configured' );
+			}
+
+			// Fallback token budget if the client didn't send one - kept in line with the
+			// client's own Claude-specific floor (see gptranslate.js), not the generic
+			// 3000 used for unmapped models, since Claude needs more headroom (see below).
+			$maxTokens = isset( $requestData['max_tokens'] ) ? (int) $requestData['max_tokens'] : 8000;
+
+			$payload = [
+					'model'      => $claudeModel,
+					'messages'   => $requestData['messages'],
+					'max_tokens' => $maxTokens,
+					// Extended thinking is enabled by default on some Claude models (e.g.
+					// Claude Sonnet 5) even without opting in, and its tokens are spent from
+					// the same max_tokens budget as the actual answer. For a structured JSON
+					// translation task, thinking adds cost and truncation risk with no
+					// benefit, so it's explicitly turned off here.
+					'thinking'   => [ 'type' => 'disabled' ],
+			];
+
+			$ch = curl_init( 'https://api.anthropic.com/v1/messages' );
+			curl_setopt_array( $ch, [
+					CURLOPT_POST           => true,
+					CURLOPT_RETURNTRANSFER => true,
+					CURLOPT_HTTPHEADER     => [
+							'Content-Type: application/json',
+							'x-api-key: ' . $claudeApiKey,
+							'anthropic-version: 2023-06-01',
+					],
+					CURLOPT_POSTFIELDS     => wp_json_encode( $payload ),
+					CURLOPT_TIMEOUT        => 60,
+			] );
+
+			$apiResponse = curl_exec( $ch );
+
+			if ( $apiResponse === false ) {
+				throw new Exception( 'Claude cURL error: ' . curl_error( $ch ) );
+			}
+
+			$httpCode = curl_getinfo( $ch, CURLINFO_HTTP_CODE );
+
+			if ( $httpCode >= 400 ) {
+				throw new Exception( 'Claude API HTTP error: ' . $httpCode );
+			}
+
+			header( 'Content-Type: application/json; charset=utf-8' );
+			echo $apiResponse;
+			exit;
+
+		} catch ( Exception $e ) {
+			header( 'Content-Type: application/json; charset=utf-8' );
+			echo wp_json_encode( [ 'content' => [] ] );
+			exit;
+		}
+	} elseif ( $task === 'googlecloudtranslations' ) {
+		// Server-side proxy for Google Cloud Translation API (CVE-2026-89278 fix), keeps the
+		// key on the server instead of the browser.
+		try {
+			if ( empty( $params['texts'] ) || ! is_array( $params['texts'] ) ) {
+				throw new Exception( 'Invalid Google Cloud Translation request payload' );
+			}
+
+			$opts = get_option( 'gptranslate_options', [] );
+			$gcloudApiKey = $opts['chatgpt_apikey'] ?? '';
+
+			if ( empty( $gcloudApiKey ) ) {
+				throw new Exception( 'Google Cloud Translation API key not configured' );
+			}
+
+			// The texts are relayed to Google's API as-is (no sanitize_text_field), matching the
+			// original unsanitized client-side call - this endpoint translates arbitrary page
+			// content, and stripping tags/whitespace here would silently alter what gets
+			// translated compared to the pre-fix direct browser call (same approach already
+			// used for the DeepL proxy above, which never sanitizes its texts either).
+			$body = [
+					'q'      => array_values( array_map( 'strval', $params['texts'] ) ),
+					'source' => sanitize_text_field( $params['source_lang'] ?? '' ),
+					'target' => sanitize_text_field( $params['target_lang'] ?? '' ),
+					'format' => 'text',
+			];
+
+			$ch = curl_init( 'https://translation.googleapis.com/language/translate/v2?key=' . rawurlencode( $gcloudApiKey ) );
+			curl_setopt_array( $ch, [
+					CURLOPT_POST           => true,
+					CURLOPT_RETURNTRANSFER => true,
+					CURLOPT_HTTPHEADER     => [
+							'Content-Type: application/json',
+					],
+					CURLOPT_POSTFIELDS     => wp_json_encode( $body ),
+					CURLOPT_TIMEOUT        => 60,
+			] );
+
+			$apiResponse = curl_exec( $ch );
+
+			if ( $apiResponse === false ) {
+				throw new Exception( 'Google Cloud Translation cURL error: ' . curl_error( $ch ) );
+			}
+
+			$httpCode = curl_getinfo( $ch, CURLINFO_HTTP_CODE );
+
+			if ( $httpCode >= 400 ) {
+				throw new Exception( 'Google Cloud Translation API HTTP error: ' . $httpCode );
+			}
+
+			header( 'Content-Type: application/json; charset=utf-8' );
+			echo $apiResponse;
+			exit;
+
+		} catch ( Exception $e ) {
+			wp_send_json_error( [
+					'message' => $e->getMessage()
+			] );
+		}
 	}
-		
+
 	return rest_ensure_response( $response );
 }
 

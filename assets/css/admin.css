@@ -568,6 +568,11 @@ table tr.alt_translations_0 {
 	display: none;
 }
 
+tr.gptranslate-dictionary-table-row {
+	border-left: 1px solid #2271b1;
+    border-left-width: 4px;
+}
+
 /* API Key field with eye-toggle */
 .gpt-apikey-wrap {
     display: flex;
@@ -619,6 +624,34 @@ div.exportimportbtns {
 
 #add-repeatable-row {
 	float: right;
+}
+
+.gptranslate-dictionary-filters {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 0.5rem;
+	width: 100%;
+}
+
+.gptranslate-dictionary-filters input {
+	flex: 0 1 200px;
+}
+
+.gptranslate-dictionary-filters select {
+	flex: 0 1 220px;
+}
+
+tr.gptranslate-dictionary-table-row > td {
+	padding-top: 0;
+}
+
+/* Give this row (right after the blue "Dictionary and exclusions" section separator) a bit more
+   breathing room: it's now short (just the filters) instead of the full table, so the default
+   .form-table padding alone reads as too tight underneath the separator */
+tr.gptranslate-dictionary-filters-row > th,
+tr.gptranslate-dictionary-filters-row > td {
+	padding-top: 28px;
 }
 
 #bulk-delete-btn, #toggle-migration {
@@ -961,7 +994,10 @@ body[class*="branch-9"].wp-core-ui div.right-filter-container .button  {
 
 body[class*="branch-7"] .form-table th,
 body[class*="branch-8"] .form-table th,
-body[class*="branch-9"] .form-table th {
+body[class*="branch-9"] .form-table th,
+body[class*="branch-7"] tr.gptranslate-dictionary-table-row,
+body[class*="branch-8"] tr.gptranslate-dictionary-table-row,
+body[class*="branch-9"] tr.gptranslate-dictionary-table-row {
 	border-left-color: #3858e9;
 }
 

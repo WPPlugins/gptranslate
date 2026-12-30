@@ -126,16 +126,42 @@ if (! is_admin ()) {
 			'ZT'
 	] );
 
+	// iso => custom slug, built once and reused both to remap the full reference list below
+	// (still used elsewhere for outbound link rewriting) and to remap the routable subset.
+	$gpt_custom_prefix_map = [];
 	foreach (explode(',', $settings['custom_url_prefixes'] ?? '') as $mapping) {
 		$parts = explode(':', trim($mapping));
 		if (count($parts) === 2) {
 			$from = strtolower(trim($parts[0]));
 			$to   = strtolower(trim($parts[1]));
 			if ($from && $to) {
-				$key = array_search($from, $gpt_supported_languages);
-				if ($key !== false) $gpt_supported_languages[$key] = $to;
+				$gpt_custom_prefix_map[$from] = $to;
 			}
 		}
+	}
+	foreach ($gpt_custom_prefix_map as $from => $to) {
+		$key = array_search($from, $gpt_supported_languages);
+		if ($key !== false) $gpt_supported_languages[$key] = $to;
+	}
+
+	// The routable set used for inbound URL matching (language-prefix detection, WP rewrite
+	// rules): unlike $gpt_supported_languages above (every language the plugin can ever
+	// translate to, used only for rewriting outbound links), this must be restricted to the
+	// languages actually enabled on this site. Otherwise WordPress recognizes and serves
+	// content under ANY of the ~100 supported prefixes (e.g. /hu/, /ro/, /no/) even when the
+	// admin only enabled a subset, returning 200 with duplicate content instead of a 404 -
+	// generating "duplicate page, Google chose a different canonical" issues in Search Console.
+	$enabledLanguagesLower = array_map('strtolower', $enabledLanguages);
+	$sourceLangLower = strtolower($settings['language'] ?? 'en');
+	if ($sourceLangLower && !in_array($sourceLangLower, $enabledLanguagesLower, true)) {
+		$enabledLanguagesLower[] = $sourceLangLower;
+	}
+	$gpt_routable_languages = array_map(function ($code) use ($gpt_custom_prefix_map) {
+		return $gpt_custom_prefix_map[$code] ?? $code;
+	}, $enabledLanguagesLower);
+	// Fallback to the full list only if somehow no language is configured, for safety/back-compat
+	if (empty($gpt_routable_languages)) {
+		$gpt_routable_languages = $gpt_supported_languages;
 	}
 
 	/**
@@ -144,21 +170,21 @@ if (! is_admin ()) {
 	 * and routing them to the original page link.
 	 */
 	
-	add_action('init', function () use ($gpt_supported_languages, $polylangActive, $settings) {
+	add_action('init', function () use ($gpt_routable_languages, $polylangActive, $settings) {
 		if (is_admin()) return;
-		
+
 		global $wpdb;
-		
+
 		$subfolder = $settings['subfolder_installation'] ?? 0;
 		$rewriteAlias = $settings['rewrite_language_alias'] ?? 0;
 		$rewriteUrl = $settings['rewrite_language_url'] ?? 0;
 		$originalLang = $settings['language'] ?? 'en';
-		
+
 		if (! $rewriteAlias || ! $rewriteUrl) return;
-		
+
 		$requestUri = urldecode($_SERVER['REQUEST_URI']) ?? '';
 		$requestUri = sanitize_text_field(wp_unslash($requestUri));
-		
+
 		// Remove subfolder if present
 		if ($subfolder) {
 			$homePath = wp_parse_url(home_url(), PHP_URL_PATH) ?? '';
@@ -166,13 +192,28 @@ if (! is_admin ()) {
 				$requestUri = substr($requestUri, strlen($homePath));
 			}
 		}
-		
+
 		// Normalize path
 		$rawUri = rtrim(home_url() . $requestUri, '/');
 		$rawUriWithSlash = $rawUri . '/';
-		
-		$uri  = isset($_SERVER['REQUEST_URI']) ? sanitize_text_field(wp_unslash($_SERVER['REQUEST_URI'])) : '';
-		$pattern = '#^/(' . implode ( '|', array_map ( 'preg_quote', $gpt_supported_languages ) ) . ')(/.*)?$#i';
+
+		// The same URL without its query string: a translated alias is matched with its query string first (a variant of a page with its own
+		// translation), then by its path only, so that the parameters of a visit (tracking, filters) do not turn the alias into a 404
+		$requestQueryString = '';
+		$requestPath = $requestUri;
+		if (($requestQueryPos = strpos($requestUri, '?')) !== false) {
+			$requestQueryString = substr($requestUri, $requestQueryPos + 1);
+			$requestPath = substr($requestUri, 0, $requestQueryPos);
+		}
+		$rawUriPath = rtrim(home_url() . $requestPath, '/');
+		$rawUriPathWithSlash = $rawUriPath . '/';
+		// The query string as the browser sent it (encoded), for the redirect and for the rewritten request
+		$requestQueryRaw = isset($_SERVER['REQUEST_URI']) ? (string) wp_parse_url(wp_unslash($_SERVER['REQUEST_URI']), PHP_URL_QUERY) : '';
+
+		$uri  = isset($_SERVER['REQUEST_URI']) ? wp_unslash($_SERVER['REQUEST_URI']) : '';
+		// Only languages actually enabled on this site are recognized as a routable prefix -
+		// see $gpt_routable_languages definition above.
+		$pattern = '#^/(' . implode ( '|', array_map ( 'preg_quote', $gpt_routable_languages ) ) . ')(/.*)?$#i';
 		
 		// Optional: remove subfolder if set
 		$subfolder_prefix = ''; // To hold subfolder if any
@@ -202,9 +243,56 @@ if (! is_admin ()) {
 						$currentLang, $rawUri, $rawUriWithSlash );
 		
 		$originalPageLink = $wpdb->get_var($query);
-		
-		if (! $originalPageLink) return;
-		
+
+		// Not found with the query string: the alias with the query string without the parameters that never identify a page (tracking...), then
+		// by its path only
+		if (! $originalPageLink && $requestQueryString !== '') {
+			$rawUriCleaned = function_exists('gpt_clean_url_to_store') ? rtrim(gpt_clean_url_to_store($rawUri, true), '/') : $rawUriPath;
+			foreach (array_unique(array($rawUriCleaned, $rawUriPath)) as $aliasCandidate) {
+				$originalPageLink = $wpdb->get_var($wpdb->prepare(
+					"SELECT pagelink FROM $table WHERE published = 1 AND languagetranslated = %s AND (
+					translated_alias = %s OR translated_alias = %s)",
+					$currentLang, $aliasCandidate, $aliasCandidate . '/' ));
+				if ($originalPageLink) {
+					break;
+				}
+			}
+		}
+
+		if (! $originalPageLink) {
+			// The request didn't match a translated alias, so it may be the original-language
+			// slug accessed directly under a translated language prefix (e.g. /hu/original-slug
+			// instead of /hu/translated-slug). Both would otherwise serve identical content with
+			// a 200 OK, causing duplicate indexing, so redirect to the canonical translated alias.
+			if (! empty($settings['redirect_alias_to_translated'])) {
+				$redirectQuery = $wpdb->prepare(
+					"SELECT translated_alias FROM $table WHERE published = 1 AND languagetranslated = %s AND (
+					pagelink = %s OR pagelink = %s) AND translated_alias IS NOT NULL AND translated_alias != ''",
+					$currentLang, $rawUri, $rawUriWithSlash );
+
+				$translatedAlias = $wpdb->get_var($redirectQuery);
+				$redirectKeepsQuery = false;
+
+				// The original slug requested with parameters: its translated alias by the path only, with the same parameters
+				if (! $translatedAlias && $requestQueryString !== '') {
+					$translatedAlias = $wpdb->get_var($wpdb->prepare(
+						"SELECT translated_alias FROM $table WHERE published = 1 AND languagetranslated = %s AND (
+						pagelink = %s OR pagelink = %s) AND translated_alias IS NOT NULL AND translated_alias != ''",
+						$currentLang, $rawUriPath, $rawUriPathWithSlash ));
+					$redirectKeepsQuery = true;
+				}
+
+				if ($translatedAlias) {
+					if ($redirectKeepsQuery) {
+						$translatedAlias .= (strpos($translatedAlias, '?') === false ? '?' : '&') . $requestQueryRaw;
+					}
+					wp_safe_redirect($translatedAlias, 301);
+					exit;
+				}
+			}
+			return;
+		}
+
 		// Extract path from URL
 		$parsed = wp_parse_url($originalPageLink);
 		$originalPath = $parsed['path'] ?? '';
@@ -225,17 +313,19 @@ if (! is_admin ()) {
 		}
 		
 		// Rewrite the request
-		$_SERVER['REQUEST_URI'] = $originalPath;
+		$_SERVER['REQUEST_URI'] = $originalPath . ($requestQueryRaw !== '' ? '?' . $requestQueryRaw : '');
 	}, 1);
 	
 	/**
 	 * Detect language from URI and rewrite $_SERVER['REQUEST_URI'] accordingly defining a GPTRANSLATE_CURRENT_LANG constant
 	 */
-	add_action ( 'init', function () use ($gpt_supported_languages, $polylangActive, $settings) {
+	add_action ( 'init', function () use ($gpt_routable_languages, $polylangActive, $settings) {
 		if (is_admin()) return;
-		
+
 		$uri  = isset($_SERVER['REQUEST_URI']) ? wp_unslash($_SERVER['REQUEST_URI']) : '';
-		$pattern = '#^/(' . implode ( '|', array_map ( 'preg_quote', $gpt_supported_languages ) ) . ')(/.*)?$#i';
+		// Only languages actually enabled on this site are recognized as a routable prefix -
+		// see $gpt_routable_languages definition above.
+		$pattern = '#^/(' . implode ( '|', array_map ( 'preg_quote', $gpt_routable_languages ) ) . ')(/.*)?$#i';
 
 		// Optional: remove subfolder if set
 		$subfolder_prefix = ''; // To hold subfolder if any, avoid double removal
@@ -270,7 +360,39 @@ if (! is_admin ()) {
 			}
 		}
 	}, 2);
-	
+
+	/**
+	 * Pages excluded from translation by the "Exclude links from rewriting" patterns are only served in the original language: no server
+	 * side or client side translation, no hreflang tags, and /fr/excluded-page/ is redirected to /excluded-page/. The path matched is the
+	 * one without the language code (already stripped at priority 2), with the query string, as for the links. The home page is never excluded
+	 */
+	add_action('init', function () use ($settings, $polylangActive) {
+		if (is_admin() || $polylangActive || empty($settings['rewrite_language_url'])) return;
+		$exclusions = trim((string) ($settings['rewrite_page_links_exclusions'] ?? ''));
+		if ($exclusions === '') return;
+
+		$uri = isset($_SERVER['REQUEST_URI']) ? wp_unslash($_SERVER['REQUEST_URI']) : '';
+		$homePath = rtrim((string) wp_parse_url(home_url(), PHP_URL_PATH), '/');
+		// The request path without the subfolder of the installation (the alias lookup may already have removed it)
+		$restUri = ($homePath !== '' && strpos($uri, $homePath . '/') === 0) ? substr($uri, strlen($homePath)) : $uri;
+		$parts = explode('?', $restUri, 2);
+		$restPath = '/' . ltrim($parts[0], '/');
+		if (trim($restPath, '/') === '' || $restPath === '/index.php') return;
+		$suffix = isset($parts[1]) && $parts[1] !== '' ? '?' . $parts[1] : '';
+
+		if (!gptranslate_should_exclude_link($restPath . $suffix, $exclusions) && !gptranslate_should_exclude_link(rtrim($restPath, '/') . '/' . $suffix, $exclusions)) return;
+
+		$GLOBALS['gptranslate_page_excluded'] = true;
+
+		// A language code other than the original one: back to the same page without it
+		$originalLang = strtolower((string) ($settings['language'] ?? 'en'));
+		$method = isset($_SERVER['REQUEST_METHOD']) ? strtoupper(sanitize_text_field(wp_unslash($_SERVER['REQUEST_METHOD']))) : 'GET';
+		if (defined('GPTRANSLATE_CURRENT_LANG') && strtolower(GPTRANSLATE_CURRENT_LANG) !== $originalLang && in_array($method, ['GET', 'HEAD'], true)) {
+			wp_safe_redirect($homePath . $restPath . $suffix, 301);
+			exit;
+		}
+	}, 3);
+
 	/**
 	 * Replace and manage the lang attribute of the html tag
 	 */
@@ -505,11 +627,24 @@ if (! is_admin ()) {
 	}, 99);
 
 	/**
-	 * Inject alternate hreflang links in <head>
+	 * URL of the current page in each language (the original language and the enabled ones), as advertised by the hreflang tags:
+	 * the translated alias when a published translation exists, otherwise the URL with the language code.
+	 * Computed once per request, in the order of the enabled languages
+	 *
+	 * @param array $settings GPTranslate options
+	 * @param array $enabledLanguages
+	 * @return array Language code => URL
 	 */
-	add_action('wp_head', function () use ($enabledLanguages, $polylangActive, $settings) {
-		if (!$settings['add_alternate'] || $polylangActive) {
-			return;
+	function gpt_get_alternate_language_urls($settings, $enabledLanguages) {
+		static $urls = null;
+		if ($urls !== null) {
+			return $urls;
+		}
+		$urls = array();
+
+		// Error pages (404, 500, ...) have no URLs in the other languages
+		if (is_404() || (function_exists('http_response_code') && (int) http_response_code() >= 400)) {
+			return $urls;
 		}
 
 		global $wpdb;
@@ -524,7 +659,7 @@ if (! is_admin ()) {
 		
 		$original_lang = $settings['language']; // x-default language
 		$omit_prefix = !empty($settings['omit_prefix_original_language']); // Check if prefix should be omitted
-		$request_uri = isset($_SERVER['REQUEST_URI']) ? sanitize_text_field(wp_unslash($_SERVER['REQUEST_URI'])) : '';
+		$request_uri = isset($_SERVER['REQUEST_URI']) ? wp_unslash($_SERVER['REQUEST_URI']) : '';
 		$request_path = sanitize_text_field(wp_unslash($request_uri));
 
 		// Remove query string
@@ -557,38 +692,8 @@ if (! is_admin ()) {
 			$original_url_no_lang = gpt_trailingslashit_url(rtrim($site_url, '/') . $current_path_no_lang);
 		}
 		
-		// STEP 2: Per ogni lingua, cerca translated_alias nel DB
 		$table_name = $wpdb->prefix . 'gptranslate';
-		$altflags_array = get_option('gptranslate_options')['alt_flags'] ?? [];
-		$altflags_array = is_array($altflags_array) ? array_map('strtolower', $altflags_array) : [];
-		$emitted_localized_hreflangs = [];
-		$get_localized_hreflang = static function($lang) use ($altflags_array) {
-			$lang = strtolower((string) $lang);
-			if ($lang === 'en') {
-				if (in_array('usa', $altflags_array, true)) return 'en-US';
-				if (in_array('canada', $altflags_array, true)) return 'en-CA';
-				if (in_array('ireland', $altflags_array, true)) return 'en-IE';
-			} elseif ($lang === 'pt') {
-				if (in_array('brazil', $altflags_array, true)) return 'pt-BR';
-			} elseif ($lang === 'es') {
-				if (in_array('mexico', $altflags_array, true)) return 'es-MX';
-				if (in_array('argentina', $altflags_array, true)) return 'es-AR';
-				if (in_array('colombia', $altflags_array, true)) return 'es-CO';
-			} elseif ($lang === 'fr') {
-				if (in_array('quebec', $altflags_array, true)) return 'fr-CA';
-			} elseif ($lang === 'de') {
-				if (in_array('austria', $altflags_array, true)) return 'de-AT';
-			} elseif ($lang === 'zh') {
-				if (in_array('taiwan', $altflags_array, true)) return 'zh-TW';
-				if (in_array('hongkong', $altflags_array, true)) return 'zh-HK';
-			} elseif ($lang === 'zt') {
-				if (in_array('hongkong', $altflags_array, true)) return 'zh-HK';
-				if (in_array('taiwan', $altflags_array, true)) return 'zh-TW';
-			}
 
-			return null;
-		};
-		
 		foreach ($enabledLanguages as $lang) {
 			$hreflang_url = null;
 			
@@ -680,28 +785,101 @@ if (! is_admin ()) {
 					$hreflang_url = $pagelink_with_lang;
 				}
 			}
+			$urls[$lang] = $hreflang_url;
+		}
 
-			// Output hreflang
-			echo '<link rel="alternate" hreflang="' . esc_attr($lang) . '" href="' . esc_url($hreflang_url) . "\" />\n";
+		// Optional: the query string of the page, without the ignored parameters, in the URLs of the other languages (hreflang and
+		// links of the switcher). Only for pages that are indexable pages of their own, see the description of the option
+		if (!empty($settings['hreflang_keep_query']) && empty($settings['serverside_translations_ignore_querystring']) && empty($settings['ignore_querystring']) && function_exists('gpt_clean_url_to_store')) {
+			$request_query = isset($_SERVER['REQUEST_URI']) ? (string) wp_parse_url(wp_unslash($_SERVER['REQUEST_URI']), PHP_URL_QUERY) : '';
+			if ($request_query !== '') {
+				foreach ($urls as $lang => $alternate_url) {
+					if ($alternate_url && strpos($alternate_url, '?') === false) {
+						$urls[$lang] = gpt_clean_url_to_store($alternate_url . '?' . $request_query, true);
+					}
+				}
+			}
+		}
+
+		return $urls;
+	}
+
+	/**
+	 * Inject alternate hreflang links in <head>
+	 */
+	add_action('wp_head', function () use ($enabledLanguages, $polylangActive, $settings) {
+		if (!$settings['add_alternate'] || $polylangActive) {
+			return;
+		}
+		
+		// Error pages (404, 500, ...) are not indexable: no hreflang/canonical pointing to URLs that do not exist
+		if (is_404() || (function_exists('http_response_code') && (int) http_response_code() >= 400)) {
+			return;
+		}
+
+		// Pages excluded from translation exist in the original language only
+		if (!empty($GLOBALS['gptranslate_page_excluded'])) {
+			return;
+		}
+
+		$original_lang = $settings['language']; // x-default language
+
+		$altflags_array = get_option('gptranslate_options')['alt_flags'] ?? [];
+		$altflags_array = is_array($altflags_array) ? array_map('strtolower', $altflags_array) : [];
+		$emitted_localized_hreflangs = [];
+		$get_localized_hreflang = static function($lang) use ($altflags_array) {
+			$lang = strtolower((string) $lang);
+			if ($lang === 'en') {
+				if (in_array('usa', $altflags_array, true)) return 'en-US';
+				if (in_array('canada', $altflags_array, true)) return 'en-CA';
+				if (in_array('ireland', $altflags_array, true)) return 'en-IE';
+			} elseif ($lang === 'pt') {
+				if (in_array('brazil', $altflags_array, true)) return 'pt-BR';
+			} elseif ($lang === 'es') {
+				if (in_array('mexico', $altflags_array, true)) return 'es-MX';
+				if (in_array('argentina', $altflags_array, true)) return 'es-AR';
+				if (in_array('colombia', $altflags_array, true)) return 'es-CO';
+			} elseif ($lang === 'fr') {
+				if (in_array('quebec', $altflags_array, true)) return 'fr-CA';
+			} elseif ($lang === 'de') {
+				if (in_array('austria', $altflags_array, true)) return 'de-AT';
+			} elseif ($lang === 'zh') {
+				if (in_array('taiwan', $altflags_array, true)) return 'zh-TW';
+				if (in_array('hongkong', $altflags_array, true)) return 'zh-HK';
+			} elseif ($lang === 'zt') {
+				if (in_array('hongkong', $altflags_array, true)) return 'zh-HK';
+				if (in_array('taiwan', $altflags_array, true)) return 'zh-TW';
+			}
+
+			return null;
+		};
+		
+		$alternate_urls = gpt_get_alternate_language_urls($settings, $enabledLanguages);
+
+		// x-default = lingua originale, per primo
+		if (isset($alternate_urls[$original_lang])) {
+			echo '<link rel="alternate" hreflang="x-default" data-gpthreflang="1" href="' . esc_url($alternate_urls[$original_lang]) . "\" />\n";
+		}
+
+		foreach ($alternate_urls as $lang => $hreflang_url) {
+			// Output hreflang - map internal codes to valid BCP47 (zt = Traditional Chinese = zh-Hant per Google hreflang spec)
+			$hreflang_bcp47_map = [ 'zt' => 'zh-Hant' ];
+			$hreflang_code = $hreflang_bcp47_map[ $lang ] ?? $lang;
+			echo '<link rel="alternate" hreflang="' . esc_attr($hreflang_code) . '" href="' . esc_url($hreflang_url) . "\" />\n";
 			
 			// If alternative flags are configured for this language, also emit the localized hreflang
 			// (e.g. es + es-MX, en + en-US) using the same translated URL.
 			$localized_hreflang = $get_localized_hreflang($lang);
-			if (!empty($localized_hreflang) && strcasecmp($localized_hreflang, $lang) !== 0) {
+			if (!empty($localized_hreflang) && strcasecmp($localized_hreflang, $hreflang_code) !== 0) {
 				$localized_hreflang_key = strtolower($localized_hreflang);
 				if (!isset($emitted_localized_hreflangs[$localized_hreflang_key])) {
 					echo '<link rel="alternate" hreflang="' . esc_attr($localized_hreflang) . '" href="' . esc_url($hreflang_url) . "\" />\n";
 					$emitted_localized_hreflangs[$localized_hreflang_key] = true;
 				}
 			}
-			
-			// x-default = lingua originale
-			if ($lang === $original_lang) {
-				echo '<link rel="alternate" hreflang="x-default" data-gpthreflang="1" href="' . esc_url($hreflang_url) . "\" />\n";
-			}
 		}
 	});
-	
+
 	/**
 	 * Handle the multilanguage URLs
 	 */
@@ -716,9 +894,13 @@ if (! is_admin ()) {
 		/**
 		 * Add rewrite rules to allow /lang/ URLs
 		 */
-		add_filter ( 'rewrite_rules_array', function ($rules) use ($gpt_supported_languages) {
+		add_filter ( 'rewrite_rules_array', function ($rules) use ($gpt_routable_languages) {
+			// Only enabled languages get a rewrite rule - registering one for every language
+			// the plugin can theoretically translate to (the full $gpt_supported_languages list)
+			// is what let WordPress resolve /hu/, /ro/, /no/, etc. as real pages even when those
+			// languages were never enabled, serving 200 duplicate content instead of a 404.
 			$new_rules = [ ];
-			foreach ( $gpt_supported_languages as $lang ) {
+			foreach ( $gpt_routable_languages as $lang ) {
 				$new_rules ["{$lang}/(.*)$"] = 'index.php?pagename=$matches[1]&gptlang=' . $lang;
 				$new_rules ["{$lang}$"] = 'index.php?gptlang=' . $lang;
 			}
@@ -732,7 +914,7 @@ if (! is_admin ()) {
 			$defaultOriginalLanguage = get_option ( 'gptranslate_options' ) ['language'] ?? 'en';
 
 			$default_lang = $defaultOriginalLanguage;
-			$uri  = isset($_SERVER['REQUEST_URI']) ? sanitize_text_field(wp_unslash($_SERVER['REQUEST_URI'])) : '';
+			$uri  = isset($_SERVER['REQUEST_URI']) ? wp_unslash($_SERVER['REQUEST_URI']) : '';
 
 			// Exceptions and management for subfolder installations
 			if($settings['subfolder_installation']) {
@@ -744,16 +926,6 @@ if (! is_admin ()) {
 				
 				// Rebuild the URI
 				$uri = '/' . implode('/', $uri_parts);
-			}
-
-			// Avoid multiple redirects in the same session
-			if (! session_id ()) {
-				session_start ();
-			}
-
-			if (! empty ( $_SESSION ['gptranslate_redirected'] ) && ($_SESSION ['gptranslate_redirected'] === $uri || $settings ['subfolder_installation'])) {
-				unset ( $_SESSION ['gptranslate_redirected'] );
-				return;
 			}
 
 			// Skip static assets and admin/API routes
@@ -771,10 +943,25 @@ if (! is_admin ()) {
 				return;
 			}
 
+			// No PHP session here: it would send a cookie and no-cache headers on every public page, so that the page caches (LiteSpeed Cache and
+			// others) could not store them. The redirect depends only on the requested URL; the guards against a redirect loop are stateless
+
+			// The URL already has the prefix of the default language (e.g. a prefix that is not routable): redirecting would only add it again
+			if (preg_match ( '#^/' . preg_quote ( $default_lang, '#' ) . '(/|\?|$)#i', $uri )) {
+				return;
+			}
+
 			// Redirect to default language
-			$_SESSION ['gptranslate_redirected'] = $uri;
-			session_write_close();
-			wp_redirect ( home_url ( "/{$default_lang}{$uri}" ), 301 );
+			$redirectTarget = home_url ( "/{$default_lang}{$uri}" );
+
+			// The target is the URL requested: no redirect to itself
+			$redirectTargetPath = rtrim ( (string) wp_parse_url ( $redirectTarget, PHP_URL_PATH ), '/' );
+			$requestedPath = rtrim ( (string) wp_parse_url ( isset ( $_SERVER ['REQUEST_URI'] ) ? wp_unslash ( $_SERVER ['REQUEST_URI'] ) : '', PHP_URL_PATH ), '/' );
+			if ($redirectTargetPath === $requestedPath) {
+				return;
+			}
+
+			wp_redirect ( $redirectTarget, 301 );
 			exit ();
 		} );
 
@@ -811,6 +998,10 @@ if (! is_admin ()) {
 					$page_exclusions = $settings['page_exclusions'] ?? '';
 
 					return preg_replace_callback('#<a\s[^>]*href=["\']([^"\']+)["\']#i', function ($matches) use ($current_lang, $gpt_supported_languages, $parsed_site_url, $base_path, $site_url, $settings, $exclusions, $page_exclusions) {
+						// The links to the other languages printed by the module (hidden nav) are never rewritten
+						if (strpos($matches[0], 'data-gpt-ssr-link') !== false) {
+							return $matches[0];
+						}
 						$original_url = $matches[1];
 						$url = $original_url;
 
@@ -897,6 +1088,11 @@ if (! is_admin ()) {
 			return;
 		}
 		
+		// Error pages (404, 500, ...) are not indexable: no hreflang/canonical pointing to URLs that do not exist
+		if (is_404() || (function_exists('http_response_code') && (int) http_response_code() >= 400)) {
+			return;
+		}
+
 		// Only apply to HTML pages (not feeds, REST API, etc.)
 		if (is_feed() || is_robots() || is_trackback()) {
 			return;
@@ -1378,4 +1574,7 @@ if (! is_admin ()) {
 			return $html;
 		});
 	}, 1); // Priority 1 to run early
+
+	require_once __DIR__ . '/includes/class-gptranslate-yoast-integration.php';
+	GPTranslate_Yoast_Integration::init($settings);
 } // end is_admin check

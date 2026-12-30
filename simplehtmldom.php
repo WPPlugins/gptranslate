@@ -985,6 +985,27 @@ class GPTranslateSimpleHtmlDom {
 	protected $cursor;
 	protected $parent;
 	protected $noise = array ();
+	// Prefix of the noise keys: it contains a random salt generated for every parsing, so the content of the page (e.g. a comment)
+	// can never contain a valid key (CVE-2026-124248: a key written in an attribute was replaced by the raw body of a <code>)
+	protected $noisePrefix = '___noise___';
+	protected function generate_noise_prefix() {
+		$salt = '';
+		try {
+			if (function_exists ( 'random_bytes' )) {
+				$salt = bin2hex ( random_bytes ( 8 ) );
+			}
+		} catch ( \Exception $e ) {
+			$salt = '';
+		}
+		if ($salt === '' && function_exists ( 'openssl_random_pseudo_bytes' )) {
+			$bytes = openssl_random_pseudo_bytes ( 8 );
+			$salt = $bytes === false ? '' : bin2hex ( $bytes );
+		}
+		if ($salt === '') {
+			$salt = md5 ( uniqid ( (string) mt_rand (), true ) . microtime ( true ) );
+		}
+		return '___noise' . $salt . '___';
+	}
 	protected $token_blank = " \t\r\n";
 	protected $token_equal = ' =/>';
 	protected $token_slash = " />\r\n\t";
@@ -1195,6 +1216,7 @@ class GPTranslateSimpleHtmlDom {
 		$this->pos = 0;
 		$this->cursor = 1;
 		$this->noise = array ();
+		$this->noisePrefix = $this->generate_noise_prefix ();
 		$this->nodes = array ();
 		$this->lowercase = $lowercase;
 		$this->default_br_text = $defaultBRText;
@@ -1532,18 +1554,21 @@ class GPTranslateSimpleHtmlDom {
 			case '"' :
 				$node->_ [GPTRANSLATE_HDOM_INFO_QUOTE] [] = GPTRANSLATE_HDOM_QUOTE_DOUBLE;
 				$this->char = (++ $this->pos < $this->size) ? $this->doc [$this->pos] : null; // next
-				$node->attr [$name] = $this->restore_noise ( $this->copy_until_char_escape ( '"' ) );
+				$node->attr [$name] = str_replace ( '"', '&quot;', $this->restore_noise ( $this->copy_until_char_escape ( '"' ) ) );
 				$this->char = (++ $this->pos < $this->size) ? $this->doc [$this->pos] : null; // next
 				break;
 			case '\'' :
 				$node->_ [GPTRANSLATE_HDOM_INFO_QUOTE] [] = GPTRANSLATE_HDOM_QUOTE_SINGLE;
 				$this->char = (++ $this->pos < $this->size) ? $this->doc [$this->pos] : null; // next
-				$node->attr [$name] = $this->restore_noise ( $this->copy_until_char_escape ( '\'' ) );
+				$node->attr [$name] = str_replace ( '\'', '&#039;', $this->restore_noise ( $this->copy_until_char_escape ( '\'' ) ) );
 				$this->char = (++ $this->pos < $this->size) ? $this->doc [$this->pos] : null; // next
 				break;
 			default :
 				$node->_ [GPTRANSLATE_HDOM_INFO_QUOTE] [] = GPTRANSLATE_HDOM_QUOTE_NO;
-				$node->attr [$name] = $this->restore_noise ( $this->copy_until ( $this->token_attr ) );
+				// without quotes the original value has no blanks, quotes or > : if there are, they come from a restored noise
+				$node->attr [$name] = preg_replace_callback ( '~[\s"\'<>`]~', function ($m) {
+					return '&#' . ord ( $m [0] ) . ';';
+				}, $this->restore_noise ( $this->copy_until ( $this->token_attr ) ) );
 		}
 		// PaperG: Attributes should not have \r or \n in them, that counts as html whitespace.
 		$node->attr [$name] = str_replace ( "\r", "", $node->attr [$name] );
@@ -1648,7 +1673,7 @@ class GPTranslateSimpleHtmlDom {
 		$count = preg_match_all ( $pattern, $this->doc, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE );
 		
 		for($i = $count - 1; $i > - 1; -- $i) {
-			$key = '___noise___' . sprintf ( '% 5d', count ( $this->noise ) + 1000 );
+			$key = $this->noisePrefix . sprintf ( '% 5d', count ( $this->noise ) + 1000 );
 			if (is_object ( $this->gptranslate_debug_object )) {
 				$this->gptranslate_debug_object->debug_log ( 2, 'key is: ' . $key );
 			}
@@ -1670,23 +1695,26 @@ class GPTranslateSimpleHtmlDom {
 			$this->gptranslate_debug_object->debug_log_entry ( 1 );
 		}
 		
-		while ( ($pos = strpos ( $text, '___noise___' )) !== false ) {
-			// Sometimes there is a broken piece of markup, and we don't GET the pos+11 etc... token which indicates a problem outside of us...
-			if (strlen ( $text ) > $pos + 15) {
-				$key = '___noise___' . $text [$pos + 11] . $text [$pos + 12] . $text [$pos + 13] . $text [$pos + 14] . $text [$pos + 15];
+		$prefix = $this->noisePrefix;
+		$prefixLength = strlen ( $prefix );
+		while ( ($pos = strpos ( $text, $prefix )) !== false ) {
+			// Sometimes there is a broken piece of markup, and we don't GET the pos+prefix length etc... token which indicates a problem outside of us...
+			if (strlen ( $text ) > $pos + $prefixLength + 4) {
+				$key = substr ( $text, $pos, $prefixLength + 5 );
 				if (is_object ( $this->gptranslate_debug_object )) {
 					$this->gptranslate_debug_object->debug_log ( 2, 'located key of: ' . $key );
 				}
 				
 				if (isset ( $this->noise [$key] )) {
-					$text = substr ( $text, 0, $pos ) . $this->noise [$key] . substr ( $text, $pos + 16 );
+					$text = substr ( $text, 0, $pos ) . $this->noise [$key] . substr ( $text, $pos + $prefixLength + 5 );
 				} else {
 					// do this to prevent an infinite loop.
-					$text = substr ( $text, 0, $pos ) . 'UNDEFINED NOISE FOR KEY: ' . $key . substr ( $text, $pos + 16 );
+					// the key is written without the marker: with it the loop would never end
+					$text = substr ( $text, 0, $pos ) . 'UNDEFINED NOISE FOR KEY: ' . substr ( $key, $prefixLength ) . substr ( $text, $pos + $prefixLength + 5 );
 				}
 			} else {
 				// There is no valid key being given back to us... We must get rid of the ___noise___ or we will have a problem.
-				$text = substr ( $text, 0, $pos ) . 'NO NUMERIC NOISE KEY' . substr ( $text, $pos + 11 );
+				$text = substr ( $text, 0, $pos ) . 'NO NUMERIC NOISE KEY' . substr ( $text, $pos + $prefixLength );
 			}
 		}
 		return $text;

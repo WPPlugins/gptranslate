@@ -3,6 +3,16 @@ if (!defined('ABSPATH')) exit;
 
 // Hook to apply server-side translations before output is sent to the browser
 add_action ( 'template_redirect', function () {
+	// Some themes/plugins (e.g. certain LMS course player templates) trigger the
+	// template_redirect action more than once within the same request. This closure
+	// declares several named global functions (normalizeText, processTextNodes, etc.);
+	// running it again would attempt to redeclare them and cause a PHP fatal error.
+	static $gptranslate_serverside_already_ran = false;
+	if ($gptranslate_serverside_already_ran) {
+		return;
+	}
+	$gptranslate_serverside_already_ran = true;
+
 	if (is_admin ()) {
 		return;
 	}
@@ -15,9 +25,346 @@ add_action ( 'template_redirect', function () {
 	if (empty ( $settings ['serverside_translations'] ) || $settings ['serverside_translations'] != 1)
 		return;
 
+	// Skip translating 404 pages, unless the admin explicitly opted in via
+	// the "Translate 404 pages" setting.
+	if ( is_404() && empty( $settings['translate_404_pages'] ) ) {
+		return;
+	}
+
+	// Pages excluded from translation ("Exclude links from rewriting" patterns) are never translated
+	if ( ! empty( $GLOBALS['gptranslate_page_excluded'] ) ) {
+		return;
+	}
+
 	// Skip static assets and admin/API routes
 	if (preg_match ( '#\.(ico|png|jpe?g|gif|svg|css|js|woff2?|ttf|eot|mp4|webm)$#i', $uri ) || strpos ( $uri, '/wp-' ) === 0 || strpos ( $uri, '/wp-json/' ) === 0) {
 		return;
+	}
+
+	function gpt_sanitize_translation_values($json) {
+		$arr = json_decode($json ?? '', true);
+		if (!is_array($arr)) return [];
+		// Blank keys (only whitespace) would match everywhere in the page: never use them
+		return array_map('gpt_clean_translation_value', gpt_remove_blank_translation_keys($arr));
+	}
+
+	/**
+	 * Decode the HTML entities of the rendered page into UTF-8 characters, except the ones of the markup characters
+	 * (&lt; &gt; &amp; in any form) and the quotes: an encoded text must stay text and never turn into a live tag
+	 *
+	 * @param string $html
+	 * @return string
+	 */
+	function gpt_decode_page_entities($html) {
+		$result = preg_replace_callback('~&(?:[a-zA-Z][a-zA-Z0-9]*|#[0-9]+|#[xX][0-9a-fA-F]+);~', function ($matches) {
+			$decoded = html_entity_decode($matches[0], ENT_NOQUOTES | ENT_HTML5, 'UTF-8');
+			if ($decoded === $matches[0] || strpbrk($decoded, '<>&') !== false) {
+				return $matches[0];
+			}
+			return $decoded;
+		}, $html);
+		return $result === null ? $html : $result;
+	}
+
+	/**
+	 * Replace the value of an attribute of an HTML tag. The value ends at the same quote that opens it (an apostrophe
+	 * inside "..." or a double quote inside '...' is part of the value) and the new value is inserted as it is: a plain
+	 * preg_replace() replacement would read $1, \1 or ${1} in a text as back references and drop them (e.g. "Only $5").
+	 *
+	 * @param string $tag
+	 * @param string $attribute Attribute name
+	 * @param string $quote The quote used by the attribute in the tag
+	 * @param string $value New value, already escaped
+	 * @return string
+	 */
+	function gpt_replace_tag_attribute($tag, $attribute, $quote, $value) {
+		$quoteRe = preg_quote($quote, '/');
+		$replacement = $attribute . '=' . $quote . $value . $quote;
+		$result = preg_replace_callback('/\b' . preg_quote($attribute, '/') . '\s*=\s*' . $quoteRe . '.*?' . $quoteRe . '/i', function ($matches) use ($replacement) {
+			return $replacement;
+		}, $tag, 1);
+		return $result === null ? $tag : $result;
+	}
+
+	/**
+	 * Translate the placeholder attribute of the form controls (option "Translate placeholders") from the translations stored with the page
+	 * (alt_translations: the client side saves them as it does for the alt of the images). Exact match of the whole value. The translated tags
+	 * are marked (data-gpt-placeholder-translated) so that the client side does not send them again to the translation engine
+	 *
+	 * @param string $html
+	 * @param array $altTranslations
+	 * @param bool $caseInsensitive
+	 * @return string
+	 */
+	function gpt_apply_placeholder_translations($html, $altTranslations, $caseInsensitive) {
+		if (empty($altTranslations) || !is_array($altTranslations)) {
+			return $html;
+		}
+		$normalize = function ($text) use ($caseInsensitive) {
+			$text = html_entity_decode((string) $text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+			$text = trim(preg_replace('~(?:\s|\xC2\xA0)+~', ' ', str_replace('"', "'", $text)));
+
+			return $caseInsensitive ? (function_exists('mb_strtolower') ? mb_strtolower($text, 'UTF-8') : strtolower($text)) : $text;
+		};
+		$lookup = [];
+		foreach ($altTranslations as $originalText => $translatedText) {
+			$key = $normalize($originalText);
+			if ($key !== '' && is_string($translatedText) && trim($translatedText) !== '' && !isset($lookup[$key])) {
+				$lookup[$key] = htmlspecialchars(wp_strip_all_tags(trim($translatedText)), ENT_QUOTES, 'UTF-8', false);
+			}
+		}
+		if (!$lookup) {
+			return $html;
+		}
+		$result = preg_replace_callback('~(<[a-z][a-z0-9:-]*(?:\s[^>]*?)?\s)placeholder(\s*=\s*)(["\'])(.*?)\3([^>]*>)~is', function ($m) use ($lookup, $normalize) {
+			// A tag with another tag inside its attributes (e.g. a LiteSpeed <esi:include>): left untouched. Already translated: left as it is
+			if (strpos(substr($m[0], 1), '<') !== false || strpos($m[1], 'data-gpt-placeholder-translated') !== false) {
+				return $m[0];
+			}
+			$key = $normalize($m[4]);
+			if ($key === '' || !isset($lookup[$key])) {
+				return $m[0];
+			}
+
+			return $m[1] . 'data-gpt-placeholder-translated="1" placeholder' . $m[2] . $m[3] . $lookup[$key] . $m[3] . $m[5];
+		}, $html);
+
+		return $result === null ? $html : $result;
+	}
+
+	/**
+	 * Whether the query string of a URL has one of the parameters of the "Strip server query string" setting: comma-separated names, case
+	 * insensitive; a name ending with * matches all the parameters starting with it
+	 *
+	 *
+	 * @param string $url
+	 * @param string $list
+	 * @return bool
+	 */
+	function gpt_has_strip_query_param($url, $list) {
+		$names = array();
+		$prefixes = array();
+		foreach (explode(',', strtolower((string) $list)) as $configuredName) {
+			$configuredName = trim($configuredName);
+			if ($configuredName === '') {
+				continue;
+			}
+			if (substr($configuredName, -1) === '*') {
+				if (strlen($configuredName) > 1) {
+					$prefixes[] = substr($configuredName, 0, -1);
+				}
+			} else {
+				$names[] = $configuredName;
+			}
+		}
+		if (!$names && !$prefixes) {
+			return false;
+		}
+		$url = (string) $url;
+		$queryPos = strpos($url, '?');
+		if ($queryPos === false) {
+			return false;
+		}
+		$hashPos = strpos($url, '#', $queryPos);
+		$query = $hashPos !== false ? substr($url, $queryPos + 1, $hashPos - $queryPos - 1) : substr($url, $queryPos + 1);
+		foreach (explode('&', $query) as $pair) {
+			if ($pair === '') {
+				continue;
+			}
+			$name = strtolower(preg_replace('~\[.*$~', '', urldecode((string) strtok($pair, '='))));
+			if (in_array($name, $names, true)) {
+				return true;
+			}
+			foreach ($prefixes as $prefix) {
+				if (strpos($name, $prefix) === 0) {
+					return true;
+				}
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Whether a query string parameter never identifies a page: campaign, click and referral tracking (utm_*, gclid, fbclid...), cache busting
+	 * of Cloudflare, Joomla Smart Search highlight. The names are case insensitive. Pages that differ only by these parameters are the same page:
+	 * they share the same translation record
+	 *
+	 * @param string $name Parameter name
+	 * @return bool
+	 */
+	function gpt_is_ignored_query_param($name) {
+		static $names = array('highlight', 'gclid', 'gbraid', 'wbraid', 'dclid', 'msclkid', 'fbclid', 'yclid', 'ttclid', 'twclid', 'igshid',
+			'li_fat_id', 'mc_cid', 'mc_eid', '_ga', '_gl', '_hsenc', '_hsmi', 'srsltid', 'gad_source', 'gad_campaignid');
+		static $prefixes = array('utm_', 'fb_', 'x-wblr-', '__cf_chl_');
+		$name = strtolower((string) $name);
+		if (in_array($name, $names, true)) {
+			return true;
+		}
+		foreach ($prefixes as $prefix) {
+			if (strpos($name, $prefix) === 0) {
+				return true;
+			}
+		}
+
+		static $configuredNames = null;
+		static $configuredPrefixes = array();
+		if ($configuredNames === null) {
+			$configuredNames = array();
+			$options = get_option('gptranslate_options', array());
+			$list = is_array($options) && isset($options['ignored_query_params']) ? (string) $options['ignored_query_params'] : '';
+			foreach (explode(',', strtolower($list)) as $configuredName) {
+				$configuredName = trim($configuredName);
+				if ($configuredName === '') {
+					continue;
+				}
+				if (substr($configuredName, -1) === '*') {
+					if (strlen($configuredName) > 1) {
+						$configuredPrefixes[] = substr($configuredName, 0, -1);
+					}
+				} else {
+					$configuredNames[] = $configuredName;
+				}
+			}
+		}
+		if (in_array($name, $configuredNames, true)) {
+			return true;
+		}
+		foreach ($configuredPrefixes as $configuredPrefix) {
+			if (strpos($name, $configuredPrefix) === 0) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Remove from a URL the query string parameters that never identify a page (see gpt_is_ignored_query_param()). Only when one is present
+	 * the query string is rewritten: the other parameters, their order and their encoding are kept, and so is the fragment
+	 *
+	 * @param string $url
+	 * @return string
+	 */
+	function gpt_remove_ignored_query_params($url) {
+		$url = (string) $url;
+		$queryPos = strpos($url, '?');
+		if ($queryPos === false) {
+			return $url;
+		}
+		$hashPos = strpos($url, '#', $queryPos);
+		$fragment = $hashPos !== false ? substr($url, $hashPos) : '';
+		$query = $hashPos !== false ? substr($url, $queryPos + 1, $hashPos - $queryPos - 1) : substr($url, $queryPos + 1);
+		$kept = array();
+		$changed = false;
+		foreach (explode('&', $query) as $pair) {
+			$name = preg_replace('~\[.*$~', '', urldecode((string) strtok($pair, '=')));
+			if ($pair !== '' && gpt_is_ignored_query_param($name)) {
+				$changed = true;
+				continue;
+			}
+			$kept[] = $pair;
+		}
+		if (!$changed) {
+			return $url;
+		}
+		$kept = array_filter($kept, 'strlen');
+
+		return substr($url, 0, $queryPos) . ($kept ? '?' . implode('&', $kept) : '') . $fragment;
+	}
+
+	/**
+	 * Pattern of the partial match of a stored translation inside a text segment. The original text must not be a part of a
+	 * word of a language that separates the words with spaces ("Home" is not replaced in "Homepage"), while next to Chinese,
+	 * Japanese, Korean, Thai... characters (no spaces between the words there) it is always replaced. Same rule as the client side
+	 *
+	 * @param string $trimmed The trimmed original text
+	 * @param string $flags The regex flags
+	 * @return string
+	 */
+	function gpt_partial_match_pattern($trimmed, $flags) {
+		$word = '\p{L}\p{N}\p{M}_';
+		$noSpace = '\p{Han}\p{Hiragana}\p{Katakana}\p{Hangul}\p{Thai}\p{Lao}\p{Khmer}\p{Myanmar}\p{Tibetan}\x{3005}\x{3006}\x{30FC}\x{FF70}\x{3099}-\x{309C}';
+		$spacedWordChar = '/^(?![' . $noSpace . '])[' . $word . ']/u';
+		$lastChar = preg_match('/(.)$/us', $trimmed, $lastMatch) ? $lastMatch[1] : '';
+
+		return '/'
+			. (preg_match($spacedWordChar, $trimmed) ? '(?:(?<![' . $word . '])|(?<=[' . $noSpace . ']))' : '')
+			. preg_quote($trimmed, '/')
+			. ($lastChar !== '' && !preg_match('/^[' . $noSpace . ']/u', $lastChar) ? '(?:(?![' . $word . '])|(?=[' . $noSpace . ']))' : '')
+			. '/' . $flags;
+	}
+
+	/**
+	 * Server-side translation (regex method): the stored translations prepared once per page. The segments were translated by
+	 * building the regular expression of every translation again for every segment (and normalizing its text): thousands of
+	 * texts by thousands of translations, seconds for a page. Here the expressions and the normalized texts are computed once,
+	 * and the expression of a translation is tried only when its text is found in the segment. Same order, same results.
+	 *
+	 * @param array $translations Original text => translated text, in the order they are tried
+	 * @param bool $caseInsensitive
+	 * @return array
+	 */
+	function gpt_prepare_segment_translations($translations, $caseInsensitive) {
+		$list = array();
+		foreach ($translations as $originalText => $translatedText) {
+			$trimmed = trim(normalizeText((string) $originalText));
+			$list[] = array(
+				'pattern' => gpt_partial_match_pattern($trimmed, $caseInsensitive ? 'ui' : 'u'),
+				'trans'   => (string) $translatedText,
+				'needle'  => $trimmed,
+				'length'  => strlen($trimmed),
+				'ascii'   => preg_match('/[\x80-\xFF]/', $trimmed) !== 1
+			);
+		}
+		return array('list' => $list, 'caseInsensitive' => (bool) $caseInsensitive);
+	}
+
+	/**
+	 * Translation of a text segment with the prepared translations (see gpt_prepare_segment_translations()): the first
+	 * translation that changes it, or all of them in sequence with "wrap excluded words". The text is searched with mb_stripos()
+	 * (the case folding of the /i regular expressions, that strtolower() does not have, e.g. the Greek final sigma)
+	 * before trying the regular expression.
+	 *
+	 * @param string $segment
+	 * @param array $prepared
+	 * @param bool $applyAll
+	 * @return string
+	 */
+	function gpt_apply_segment_translations($segment, $prepared, $applyAll) {
+		$caseInsensitive = $prepared['caseInsensitive'];
+		// mb_stripos() has the case folding of the /i regular expressions only from PHP 7.3
+		$hasMbStripos = function_exists('mb_stripos') && PHP_VERSION_ID >= 70300;
+		$segmentAscii = !$hasMbStripos && $caseInsensitive && preg_match('/[\x80-\xFF]/', $segment) !== 1;
+		foreach ($prepared['list'] as $translation) {
+			if ($translation['length'] === 0) {
+				continue;
+			}
+			if ($caseInsensitive) {
+				if ($hasMbStripos) {
+					if (mb_stripos($segment, $translation['needle'], 0, 'UTF-8') === false) {
+						continue;
+					}
+				} elseif ($segmentAscii && $translation['ascii'] && stripos($segment, $translation['needle']) === false) {
+					// Without that case folding only an ASCII text and an ASCII key are searched here, otherwise the regular expression decides
+					continue;
+				}
+			} elseif (strpos($segment, $translation['needle']) === false) {
+				continue;
+			}
+			$translated = preg_replace($translation['pattern'], $translation['trans'], $segment);
+			if ($translated !== $segment) {
+				if (!$applyAll) {
+					return $translated;
+				}
+				$segment = $translated;
+				if (!$hasMbStripos && $caseInsensitive) {
+					$segmentAscii = preg_match('/[\x80-\xFF]/', (string) $segment) !== 1;
+				}
+			}
+		}
+
+		return $segment;
 	}
 
 	function normalizeText($text) {
@@ -42,52 +389,175 @@ add_action ( 'template_redirect', function () {
 		// Normalizzazione base
 		$text = normalizeText($text);
 
-		// Carica il dictionary come array (è una stringa JSON)
-		$dictionary = isset($settings['words_leafnodes_excluded_bylanguage_repeatable'])
-			? $settings['words_leafnodes_excluded_bylanguage_repeatable']
-			: [];
+		// Il dictionary viene decodificato e filtrato per coppia di lingue una sola volta:
+		// questa funzione gira per ogni nodo di testo della pagina.
+		static $compiledRulesCache = [];
+		$cacheKey = $originalLang . '|' . $translatedLang;
 
-		// Decodifica la stringa JSON se necessario
-		if (is_string($dictionary)) {
-			$dictionary = json_decode($dictionary, true);
-		}
+		if (!isset($compiledRulesCache[$cacheKey])) {
+			$compiledRules = [];
 
-		if (!is_array($dictionary)) {
-			return $text;
-		}
+			// Carica il dictionary come array (è una stringa JSON)
+			$dictionary = isset($settings['words_leafnodes_excluded_bylanguage_repeatable'])
+				? $settings['words_leafnodes_excluded_bylanguage_repeatable']
+				: [];
 
-		// Iterare su tutte le entries del dictionary
-		foreach ($dictionary as $entry) {
-			// Filtrare per lingua (fallback a "*" per all languages)
-			$langOriginal = isset($entry['langOriginal']) ? $entry['langOriginal'] : '*';
-			$langTranslated = isset($entry['langTranslated']) ? $entry['langTranslated'] : '*';
-
-			// Verifica che le lingue corrispondano (considerando "*" come wildcard)
-			if (($langOriginal !== '*' && $langOriginal !== $originalLang) || ($langTranslated !== '*' && $langTranslated !== $translatedLang)) {
-				continue;
+			// Decodifica la stringa JSON se necessario
+			if (is_string($dictionary)) {
+				$dictionary = json_decode($dictionary, true);
 			}
 
-			// Parse words (CSV format: "word1,word2,word3")
-			$words = isset($entry['word']) ? array_map('trim', explode(',', $entry['word'])) : [];
+			if (is_array($dictionary)) {
+				// Iterare su tutte le entries del dictionary
+				foreach ($dictionary as $entry) {
+					// Filtrare per lingua (fallback a "*" per all languages)
+					$langOriginal = isset($entry['langOriginal']) ? $entry['langOriginal'] : '*';
+					$langTranslated = isset($entry['langTranslated']) ? $entry['langTranslated'] : '*';
 
-			// Parse translations (CSV format: "trans1,trans2,trans3")
-			$translations = isset($entry['optionalTranslation']) ? array_map('trim', explode(',', $entry['optionalTranslation'])) : [];
+					// Verifica che le lingue corrispondano (considerando "*" come wildcard)
+					if (($langOriginal !== '*' && $langOriginal !== $originalLang) || ($langTranslated !== '*' && $langTranslated !== $translatedLang)) {
+						continue;
+					}
 
-			// Applica sostituzioni per indice (word[0] → translation[0], ecc.)
-			foreach ($words as $i => $word) {
-				if (empty($word)) continue;
+					// Parse words (CSV format: "word1,word2,word3")
+					$words = isset($entry['word']) ? array_map('trim', explode(',', $entry['word'])) : [];
 
-				$replacement = isset($translations[$i]) ? $translations[$i] : '';
-				if (empty($replacement)) continue;
+					// Parse translations (CSV format: "trans1,trans2,trans3")
+					$translations = isset($entry['optionalTranslation']) ? array_map('trim', explode(',', $entry['optionalTranslation'])) : [];
 
-				// Word-boundary matching: sostituisce solo le parole intere, non substring
-				// Esempio: 'di' non sostituisce 'di' dentro 'modify' o 'indifferenziato'
-				$pattern = '/\b' . preg_quote($word, '/') . '\b/ui';
-				$text = preg_replace($pattern, $replacement, $text);
+					// Applica sostituzioni per indice (word[0] -> translation[0], ecc.)
+					foreach ($words as $i => $word) {
+						if (empty($word)) continue;
+
+						$replacement = isset($translations[$i]) ? $translations[$i] : '';
+						if (empty($replacement)) continue;
+
+						// Word-boundary matching: sostituisce solo le parole intere, non substring
+						// Esempio: 'di' non sostituisce 'di' dentro 'modify' o 'indifferenziato'
+						$compiledRules[] = [
+							'pattern'     => '/\b' . preg_quote($word, '/') . '\b/u', // case-sensitive like the client: "SELL" and "Sell" are separate dictionary entries
+							'replacement' => $replacement,
+						];
+					}
+				}
 			}
+
+			$compiledRulesCache[$cacheKey] = $compiledRules;
+		}
+
+		foreach ($compiledRulesCache[$cacheKey] as $rule) {
+			$text = preg_replace($rule['pattern'], $rule['replacement'], $text);
 		}
 
 		return $text;
+	}
+
+	// Incremental exact-match applicato a un singolo nodo di testo, condiviso dai metodi
+	// regex / domdocument / simplehtmldom.
+	// Il testo viene sostituito solo su corrispondenza intera (o per frammenti delimitati
+	// dalle excluded words), mai a substring: contenuto nuovo resta intatto invece di
+	// essere corrotto da chiavi corte accumulate nel DB dalle incremental translations.
+	// $incr e' il contesto precalcolato una volta per pagina (vedi gpt_build_incremental_context).
+	function gpt_incremental_translate_text($text, $incr) {
+		// Extract leading/trailing whitespace from original text
+		preg_match('/^(\s*)(.*?)(\s*)$/s', $text, $wsMatches);
+		$leadingWhitespace = $wsMatches[1] ?? '';
+		$trailingWhitespace = $wsMatches[3] ?? '';
+
+		// Apply dictionary replacement for incremental matching (matches client-side behavior)
+		$normalizedText = normalizeTextForIncremental($text, $incr['settings'], $incr['originalLang'], $incr['translatedLang']);
+		if ($incr['caseInsensitive']) {
+			$normalizedText = mb_strtolower($normalizedText, 'UTF-8');
+		}
+		$normalizedText = trim($normalizedText);
+		// Blank texts (e.g. the indentation between the tags) are never translated
+		if ($normalizedText === '' || gpt_is_blank_translation_text($normalizedText)) {
+			return $text;
+		}
+
+		// Step 1: Exact match
+		if (isset($incr['lookup'][$normalizedText])) {
+			return $leadingWhitespace . $incr['lookup'][$normalizedText] . $trailingWhitespace;
+		}
+
+		// Step 2: Excluded-words-aware fragment matching
+		// Mirrors client-side wrap_excluded_words behavior: client creates SEPARATE text nodes
+		// around excluded words, so DB stores fragments separately, NOT the full text.
+		// Example: "Now i add a new text and modify the page" with 'text' excluded
+		//   Client creates 3 nodes: "Now i add a new ", "text" (preserved), " and modify the page"
+		//   DB stores: "Now i add a new " -> "Ora aggiungo un nuovo ", " and modify the page" -> " e modificare la pagina"
+		// We split the text by excluded words, translate each fragment, preserve excluded words.
+		if ($incr['excludedPattern'] === '') {
+			return $text;
+		}
+
+		// Split keeping excluded words as delimiters (PREG_SPLIT_DELIM_CAPTURE).
+		// Always case-insensitive here, regardless of $incr['caseInsensitive']: the client
+		// protects/wraps excluded words with a hardcoded case-insensitive match (ssProtectExcludedWords
+		// and the original wrap_excluded_words splitting both use the 'i' flag unconditionally), so a
+		// mixed-case source word (e.g. "Magnets" ... "magnets") is already split into separate DB
+		// fragments on the client side. Splitting here case-sensitively would leave the lowercase
+		// occurrences bundled into a larger segment that matches no stored key, and the paragraph
+		// would fall through untranslated even though every piece is already known.
+		$parts = preg_split(
+			'/((?<!\w)(?:' . $incr['excludedPattern'] . ')(?!\w))/ui',
+			$text,
+			-1,
+			PREG_SPLIT_DELIM_CAPTURE
+		);
+
+		if (!is_array($parts) || count($parts) < 2) {
+			return $text;
+		}
+
+		$rebuiltText = '';
+		$anyTranslated = false;
+
+		foreach ($parts as $part) {
+			if ($part === '') {
+				continue;
+			}
+
+			// Check if this part is an excluded word - preserve as-is
+			$excludedSetKey = strtolower(trim($part));
+			if (isset($incr['excludedWordsSet'][$excludedSetKey])) {
+				$replacement = $incr['replacementMap'][$incr['excludedWordsSet'][$excludedSetKey]] ?? '';
+				if ($replacement !== '') {
+					$rebuiltText .= $replacement;
+					$anyTranslated = true;
+				} else {
+					$rebuiltText .= $part;
+				}
+				continue;
+			}
+
+			// Try to find an exact match for this fragment in DB
+			// Capture the fragment's own leading/trailing whitespace before trimming for the
+			// lookup key, same as the whole-text match above: the stored value never carries
+			// this whitespace (it was trimmed when saved), so pasting it in without restoring
+			// the fragment's original spacing glues it straight onto the adjacent word (e.g.
+			// "Magnetsysteme" + " und Baugruppen" -> "sistemi magnetici" + "e gruppi" becomes
+			// "sistemi magneticie gruppi" with no space at the join).
+			preg_match('/^(\s*)(.*?)(\s*)$/s', $part, $partWsMatches);
+			$partLeadingWhitespace = $partWsMatches[1] ?? '';
+			$partTrailingWhitespace = $partWsMatches[3] ?? '';
+
+			$normalizedPart = normalizeTextForIncremental($part, $incr['settings'], $incr['originalLang'], $incr['translatedLang']);
+			if ($incr['caseInsensitive']) {
+				$normalizedPart = mb_strtolower($normalizedPart, 'UTF-8');
+			}
+			$normalizedPart = trim($normalizedPart);
+
+			if ($normalizedPart !== '' && isset($incr['lookup'][$normalizedPart])) {
+				$rebuiltText .= $partLeadingWhitespace . $incr['lookup'][$normalizedPart] . $partTrailingWhitespace;
+				$anyTranslated = true;
+			} else {
+				// Fragment not found in DB - keep original
+				$rebuiltText .= $part;
+			}
+		}
+
+		return $anyTranslated ? $rebuiltText : $text;
 	}
 
 	ob_start ( function ($html) use ($uri, $settings) {
@@ -145,19 +615,12 @@ add_action ( 'template_redirect', function () {
 
 		// Strip entire query string if any server-injected parameter is detected (e.g. q, fbclid)
 		// Acts as a conditional ignore_querystring=1 triggered by specific parameter names
-		if (!empty($settings['serverside_translations_strip_querystring_params']) && strpos($pageLink, '?') !== false) {
-			$stripParams = array_map('trim', explode(',', strtolower($settings['serverside_translations_strip_querystring_params'])));
-			$pageLinkQs = parse_url($pageLink, PHP_URL_QUERY);
-			if ($pageLinkQs) {
-				parse_str($pageLinkQs, $qsArgs);
-				foreach ($stripParams as $param) {
-					if (isset($qsArgs[$param])) {
-						$pageLink = strtok($pageLink, '?');
-						break;
-					}
-				}
-			}
+		if (!empty($settings['serverside_translations_strip_querystring_params']) && strpos($pageLink, '?') !== false && gpt_has_strip_query_param($pageLink, $settings['serverside_translations_strip_querystring_params'])) {
+			$pageLink = strtok($pageLink, '?');
 		}
+
+		// Parameters that never identify a page (tracking...) do not make another page: after the "Strip server query string" check
+		$pageLink = gpt_remove_ignored_query_params($pageLink);
 
 		if ( $settings ['serverside_translations_urlencode_space'] ) {
 			$pageLink = str_ireplace ( ' ', '%20', $pageLink );
@@ -184,7 +647,10 @@ add_action ( 'template_redirect', function () {
 		$translatedAliasesRelativeMap = []; // Map relative URL (pathname)
 		
 		// Store settings for keep context flatten tags
-		$flattenInnerFormattingTags = isset($settings['flatten_inner_formatting_tags']) ? $settings['flatten_inner_formatting_tags'] : 0;
+		// 0 = No, 1 = Yes (flatten the inner formatting tags), 2 = Placeholders (the tags are kept, represented by markers)
+		$flattenInnerFormattingTags = (isset($settings['flatten_inner_formatting_tags']) && (int) $settings['flatten_inner_formatting_tags'] === 1) ? 1 : 0;
+		$inlinePlaceholders = gpt_inline_placeholders_mode($settings);
+		$inlineTokenStore = [];
 		$flattenInnerFormattingTagsToRemove = isset($settings['flatten_inner_formatting_tags_to_remove']) ? explode(',', $settings['flatten_inner_formatting_tags_to_remove']) : explode(',', 'strong,em,u,b,i');
 		$wrapExcludedWords = isset($settings['wrap_excluded_words']) ? $settings['wrap_excluded_words'] : 0;
 		
@@ -284,19 +750,124 @@ add_action ( 'template_redirect', function () {
 			$excludedWordsList = array_unique($excludedWordsList);
 		}
 
+		// Precalcola una sola volta per pagina tutto cio' che serve all'incremental exact-match.
+		// Prima la normalizzazione col dictionary veniva rifatta per ogni chiave del DB su ogni
+		// nodo di testo, rendendo il costo O(nodi x traduzioni x dictionary): su pagine lunghe
+		// con molte traduzioni accumulate questo poteva mandare la richiesta in timeout.
+		$incrementalContext = null;
+		if ($incrementalEnabledPreserveNewTexts) {
+			$incrCaseInsensitive = ! empty ( $settings ['serverside_translations_caseinsensitive'] );
+
+			$incrTranslations = gpt_sanitize_translation_values( $row ['translations'] );
+			// NO sort here: when two DB keys normalize to the same value, the original
+			// sequential loop picked whichever came FIRST in json_decode's (insertion) order,
+			// and "first wins" below only reproduces that if the array keeps its natural order.
+			$incrementalLookup = [];
+			foreach ( $incrTranslations as $originalText => $translatedText ) {
+				$normalizedOrig = normalizeTextForIncremental($originalText, $settings, $originalLang, $translatedLang);
+				if ($incrCaseInsensitive) {
+					$normalizedOrig = mb_strtolower($normalizedOrig, 'UTF-8');
+				}
+				$normalizedOrig = trim($normalizedOrig);
+				if ($normalizedOrig === '' || gpt_is_blank_translation_text($normalizedOrig)) {
+					continue;
+				}
+				if (!isset($incrementalLookup[$normalizedOrig])) {
+					$incrementalLookup[$normalizedOrig] = $translatedText;
+				}
+			}
+
+			// La membership test originale usava strcasecmp (ASCII), mentre la chiave della
+			// replacement map e' mb_strtolower: la mappa qui conserva entrambe le forme.
+			// Ordina per lunghezza decrescente prima di costruire l'alternanza regex: altrimenti
+			// una voce piu' corta (es. "Haftkraft") puo' precedere nell'alternanza una voce piu'
+			// lunga e piu' specifica che la contiene come prefisso (es. "Haftkraft berechnen"),
+			// e la regex si ferma al primo match valido invece che al piu' lungo/corretto.
+			$excludedWordsListSorted = $excludedWordsList;
+			usort($excludedWordsListSorted, fn($a, $b) => mb_strlen($b, 'UTF-8') - mb_strlen($a, 'UTF-8'));
+
+			$incrementalExcludedWordsSet = [];
+			$incrementalExcludedPattern = '';
+			foreach ($excludedWordsListSorted as $excludedWord) {
+				$excludedWord = trim($excludedWord);
+				if ($excludedWord === '') {
+					continue;
+				}
+				$incrementalExcludedPattern .= ($incrementalExcludedPattern ? '|' : '') . preg_quote($excludedWord, '/');
+				$setKey = strtolower($excludedWord);
+				if (!isset($incrementalExcludedWordsSet[$setKey])) {
+					$incrementalExcludedWordsSet[$setKey] = mb_strtolower($excludedWord, 'UTF-8');
+				}
+			}
+
+			$incrementalContext = [
+				'settings'         => $settings,
+				'originalLang'     => $originalLang,
+				'translatedLang'   => $translatedLang,
+				'caseInsensitive'  => $incrCaseInsensitive,
+				'lookup'           => $incrementalLookup,
+				'excludedPattern'  => $incrementalExcludedPattern,
+				'excludedWordsSet' => $incrementalExcludedWordsSet,
+				'replacementMap'   => $excludedWordsReplacementMap,
+			];
+		}
+
 		// Process replacement method
 		if ($settings ['serverside_translations_method'] == 'regex') {
-			$translations = json_decode ( $row ['translations'], true ) ?? [ ];
-			$altTranslations = json_decode ( $row ['alt_translations'], true ) ?? [ ];
+			$translations = gpt_sanitize_translation_values( $row ['translations'] );
+			$altTranslations = gpt_sanitize_translation_values( $row ['alt_translations'] );
+			// Placeholders mode: invalid markers are never used, the edges of the translations with markers are repaired
+			if ($inlinePlaceholders) {
+				foreach ($translations as $originalText => $translatedText) {
+					if (strpos((string) $originalText, '[[') !== false && !gpt_inline_markers_valid((string) $originalText, $translatedText)) {
+						unset($translations[$originalText]);
+					}
+				}
+				$translations = gpt_fix_translations_edges($translations);
+			}
 			uksort ( $translations, fn ($a, $b) => strlen ( $b ) - strlen ( $a ) );
 			uksort ( $altTranslations, fn ($a, $b) => strlen ( $b ) - strlen ( $a ) );
 
+			// Placeholders mode: the inline formatting tags become tokens, restored after the translation
+			if ($inlinePlaceholders) {
+				$html = gpt_inline_tokenize_tags($html, array_merge($flattenInnerFormattingTagsToRemove, ['a']), $inlineTokenStore);
+			}
 			// Flatten formatting tags in the body to improve matching if enabled
-			if ($flattenInnerFormattingTags) {
+			elseif ($flattenInnerFormattingTags) {
 				$regexTagsToRemove = implode('|', array_map('preg_quote', $flattenInnerFormattingTagsToRemove));
 				function gp_flatten_formatting_tags_regex($html, $regexTagsToRemove) {
 					$pattern = '~<(' . $regexTagsToRemove . ')(\s[^>]*)?>(.*?)</\1>~is';
-					
+
+					// Keep the formatting tags that are the only content of their parent (a single text block): flattening
+					// them recovers no context and only loses the formatting. They are renamed to be skipped and restored later
+					// (empty elements around, such as icons, do not count as content of the parent)
+					$html = preg_replace_callback('~(<(?!/)[a-z][a-z0-9:-]*(?:\s[^>]*)?>)((?:\s*<(?P<e1>[a-z][a-z0-9]*)(?:\s[^>]*)?>\s*</(?P=e1)>)*\s*)((?:<(?:' . $regexTagsToRemove . ')(?:\s[^>]*)?>\s*)+)([^<]+)((?:\s*</(?:' . $regexTagsToRemove . ')>)+)((?:\s*<(?P<e2>[a-z][a-z0-9]*)(?:\s[^>]*)?>\s*</(?P=e2)>)*\s*)(?=</[a-z])~i', function ($m) use ($regexTagsToRemove) {
+						if (trim(str_replace(['&nbsp;', "\xc2\xa0", "\xa0"], '', $m[5])) === '') {
+							return $m[0];
+						}
+						if (preg_match_all('~<(?:' . $regexTagsToRemove . ')[\s>]~i', $m[4]) !== preg_match_all('~</(?:' . $regexTagsToRemove . ')>~i', $m[6])) {
+							return $m[0];
+						}
+						$keep = function ($tags) use ($regexTagsToRemove) {
+							return preg_replace('~<(/?)(' . $regexTagsToRemove . ')(?=[\s>])~i', '<$1gptkeep-$2', $tags);
+						};
+						return $m[1] . $m[2] . $keep($m[4]) . $m[5] . $keep($m[6]) . $m[7];
+					}, $html);
+
+					// Same for a formatting tag spanning a whole line: nothing but whitespace between it and a <br>, a block element or
+					// the parent edge on both sides (e.g. <h1><strong>EVERY BID</strong><br>DRIVES A DREAM</h1>). The <br> splits the
+					// text anyway, so flattening it would recover no context and only lose the formatting
+					$lineBreakTags = 'br|p|div|ul|ol|li|h[1-6]|table|thead|tbody|tfoot|tr|td|th|section|article|header|footer|nav|aside|blockquote|pre|hr|figure|figcaption|dl|dt|dd|form|fieldset|address|main';
+					$html = preg_replace_callback('~(<br\s*/?>|<(?!/)[a-z][a-z0-9:-]*(?:\s[^>]*)?>|</(?:' . $lineBreakTags . ')>)(\s*)((?:<(?:' . $regexTagsToRemove . ')(?:\s[^>]*)?>\s*)+)([^<]+)((?:\s*</(?:' . $regexTagsToRemove . ')>)+)(?=\s*(?:</[a-z]|<(?:' . $lineBreakTags . ')[\s>/]))~i', function ($m) use ($regexTagsToRemove) {
+						if (trim(str_replace(array('&nbsp;', "\xc2\xa0", "\xa0"), '', $m[4])) === '') {
+							return $m[0];
+						}
+						if (preg_match_all('~<(?:' . $regexTagsToRemove . ')[\s>]~i', $m[3]) !== preg_match_all('~</(?:' . $regexTagsToRemove . ')>~i', $m[5])) {
+							return $m[0];
+						}
+						return $m[1] . $m[2] . preg_replace('~<(/?)(' . $regexTagsToRemove . ')(?=[\s>])~i', '<$1gptkeep-$2', $m[3]) . $m[4] . preg_replace('~<(/?)(' . $regexTagsToRemove . ')(?=[\s>])~i', '<$1gptkeep-$2', $m[5]);
+					}, $html);
+
 					// Ripeti finché non ci sono più match (gestisce annidamenti semplici)
 					$prev = null;
 					while ($prev !== $html) {
@@ -319,11 +890,23 @@ add_action ( 'template_redirect', function () {
 					return $html;
 				}
 				$html = gp_flatten_formatting_tags_regex($html, $regexTagsToRemove);
+				// Restore the formatting tags kept by the flatten because they were the only content of their parent
+				$html = preg_replace('~<(/?)gptkeep-~i', '<$1', $html);
 			}
 			
 			$caseInsensitive = ! empty ( $settings ['serverside_translations_caseinsensitive'] );
 			$matchQuotes = ! empty ( $settings ['serverside_translations_matchquotes'] );
 			$excludedPatterns = [ ];
+
+			// Placeholders mode: translations of whole sentences with markers, found by exact match of the segment
+			$inlinePlaceholdersLookup = [];
+			if ($inlinePlaceholders) {
+				foreach ($translations as $originalText => $translatedText) {
+					if (strpos((string) $originalText, '[[1]]') !== false) {
+						$inlinePlaceholdersLookup[gpt_inline_normalize_key($originalText, $caseInsensitive, $matchQuotes)] = $translatedText;
+					}
+				}
+			}
 
 			$excludedCss = preg_replace ( '/,+/', ',', str_ireplace ( [ 
 					"\r",
@@ -376,6 +959,8 @@ add_action ( 'template_redirect', function () {
 			$segments = preg_split ( '/(<[^>]+>)/i', $html, - 1, PREG_SPLIT_DELIM_CAPTURE );
 
 			$skipStack = [ ];
+			// Translations prepared once for all the segments (see gpt_prepare_segment_translations())
+			$preparedSegmentTranslations = $incrementalEnabledPreserveNewTexts ? null : gpt_prepare_segment_translations($translations, $caseInsensitive);
 			foreach ( $segments as $index => $segment ) {
 				if (preg_match ( '/^<\s*(script|style)(\s|>)/i', $segment, $matches )) {
 					$skipStack [] = strtolower ( $matches [1] );
@@ -398,133 +983,85 @@ add_action ( 'template_redirect', function () {
 						array_pop ( $skipStack );
 					}
 				} elseif (! preg_match ( '/^<[^>]+>$/', $segment )) {
-					if (empty ( $skipStack )) {
+					// Segments with whitespace only (the indentation between the tags) are left untouched:
+					// not translated and not normalized, so the HTML formatting of the page is kept
+					if (empty ( $skipStack ) && ! gpt_is_blank_translation_text($segment)) {
+						// A segment without translation is left exactly as it is (the normalizations below are only needed to match
+						// the keys): e.g. the quotes between the ESI tags written inside an attribute, src="<esi:include ... />",
+						// that are not text and must not become single quotes
+						$originalSegment = $segment;
+						// The leading and trailing whitespace (newlines and indentation) is kept as it is
+						$segmentTrimmed = ltrim($segment, " \t\n\r\0\x0B\f");
+						$segmentLeading = (string) substr($segment, 0, strlen($segment) - strlen($segmentTrimmed));
+						$segment = rtrim($segmentTrimmed, " \t\n\r\0\x0B\f");
+						$segmentTrailing = (string) substr($segmentTrimmed, strlen($segment));
 						if ($matchQuotes) {
 							$segment = str_ireplace ( '"', "'", $segment );
 						}
 						// Normalize once without trimming to preserve spaces between nodes
 						$segment = normalizeTextNoTrim($segment);
+						$normalizedSegment = $segment;
 
-						// INCREMENTAL FIX: Use exact match only if incremental preserve new texts is enabled
-						if ($incrementalEnabledPreserveNewTexts) {
-							// Extract leading/trailing whitespace from original segment
-							preg_match('/^(\s*)(.*?)(\s*)$/s', $segment, $wsMatches);
-							$leadingWhitespace = $wsMatches[1] ?? '';
-							$trailingWhitespace = $wsMatches[3] ?? '';
-
-							// Apply dictionary replacement for incremental matching (matches client-side behavior)
-							$normalizedSegment = $caseInsensitive ? mb_strtolower(normalizeTextForIncremental($segment, $settings, $originalLang, $translatedLang), 'UTF-8') : normalizeTextForIncremental($segment, $settings, $originalLang, $translatedLang);
-							$found = false;
-
-							// Step 1: Exact match
-							foreach ($translations as $originalText => $translatedText) {
-								$normalizedOrig = $caseInsensitive ? mb_strtolower(normalizeTextForIncremental($originalText, $settings, $originalLang, $translatedLang), 'UTF-8') : normalizeTextForIncremental($originalText, $settings, $originalLang, $translatedLang);
-								if (trim($normalizedSegment) === trim($normalizedOrig)) {
-									$segment = $leadingWhitespace . $translatedText . $trailingWhitespace;
-									$found = true;
-									break;
-								}
+						// Translation of a text, as without the placeholders
+						$translateTextAsIs = function ($text) use ($incrementalEnabledPreserveNewTexts, $incrementalContext, $preparedSegmentTranslations, $wrapExcludedWords) {
+							// INCREMENTAL FIX: Use exact match only if incremental preserve new texts is enabled
+							if ($incrementalEnabledPreserveNewTexts) {
+								return gpt_incremental_translate_text($text, $incrementalContext);
 							}
+							// Normal pattern matching (standard behavior), with the translations prepared once for the page
+							return gpt_apply_segment_translations($text, $preparedSegmentTranslations, (bool) $wrapExcludedWords);
+						};
 
-							// Step 2: Excluded-words-aware fragment matching
-							// Mirrors client-side wrap_excluded_words behavior: client creates SEPARATE text nodes
-							// around excluded words, so DB stores fragments separately, NOT the full text.
-							// Example: "Now i add a new text and modify the page" with 'text' excluded
-							//   Client creates 3 nodes: "Now i add a new ", "text" (preserved), " and modify the page"
-							//   DB stores: "Now i add a new " → "Ora aggiungo un nuovo ", " and modify the page" → " e modificare la pagina"
-							// We split the segment by excluded words, translate each fragment, preserve excluded words.
-							if (!$found && !empty($excludedWordsList)) {
-								$excludedPattern = '';
-								foreach ($excludedWordsList as $excludedWord) {
-									$excludedWord = trim($excludedWord);
-									if (!empty($excludedWord)) {
-										$excludedPattern .= ($excludedPattern ? '|' : '') . preg_quote($excludedWord, '/');
-									}
-								}
-
-								if (!empty($excludedPattern)) {
-									// Split keeping excluded words as delimiters (PREG_SPLIT_DELIM_CAPTURE)
-									$parts = preg_split(
-										'/((?<!\w)(?:' . $excludedPattern . ')(?!\w))/' . ($caseInsensitive ? 'ui' : 'u'),
-										$segment,
-										-1,
-										PREG_SPLIT_DELIM_CAPTURE
-									);
-
-									if (is_array($parts) && count($parts) > 1) {
-										$rebuiltSegment = '';
-										$anyTranslated = false;
-
-										foreach ($parts as $part) {
-											if ($part === '') {
-												continue;
-											}
-											// Check if this part is an excluded word - preserve as-is
-											$isExcluded = false;
-											$matchedExcludedWord = '';
-											foreach ($excludedWordsList as $excludedWord) {
-												if (strcasecmp(trim($part), trim($excludedWord)) === 0) {
-													$isExcluded = true;
-													$matchedExcludedWord = mb_strtolower(trim($excludedWord), 'UTF-8');
-													break;
-												}
-											}
-											
-											if ($isExcluded) {
-												$replacement = $excludedWordsReplacementMap[$matchedExcludedWord] ?? '';
-												if ($replacement !== '') {
-													$rebuiltSegment .= $replacement;
-													$anyTranslated = true;
-												} else {
-													$rebuiltSegment .= $part;
-												}
-											} else {
-												// Try to find an exact match for this fragment in DB
-												$normalizedPart = $caseInsensitive ? mb_strtolower(normalizeTextForIncremental($part, $settings, $originalLang, $translatedLang), 'UTF-8') : normalizeTextForIncremental($part, $settings, $originalLang, $translatedLang);
-												$fragTranslated = false;
-												foreach ($translations as $originalText => $translatedText) {
-													$normalizedOrig = $caseInsensitive ? mb_strtolower(normalizeTextForIncremental($originalText, $settings, $originalLang, $translatedLang), 'UTF-8') : normalizeTextForIncremental($originalText, $settings, $originalLang, $translatedLang);
-													if (trim($normalizedPart) !== '' && trim($normalizedPart) === trim($normalizedOrig)) {
-														$rebuiltSegment .= $translatedText;
-														$fragTranslated = true;
-														$anyTranslated = true;
-														break;
-													}
-												}
-												if (!$fragTranslated) {
-													// Fragment not found in DB - keep original
-													$rebuiltSegment .= $part;
-												}
-											}
-										}
-
-										if ($anyTranslated) {
-											$segment = $rebuiltSegment;
-											$found = true;
-										}
-									}
-								}
+						// The stored keys come from the client side textContent, with the HTML entities decoded, while the HTML of the page
+						// may contain them (e.g. "Andr&eacute;s", saved so by the editor): a text with entities not translated as it is
+						// is translated decoded, and the result encoded back for the HTML (the entities already there are kept)
+						$translateText = function ($text) use ($translateTextAsIs) {
+							$translated = $translateTextAsIs($text);
+							if ($translated !== $text || strpos($text, '&') === false || !preg_match('~&(?:#[0-9]+|#x[0-9a-f]+|[a-z][a-z0-9]*);~i', $text)) {
+								return $translated;
 							}
-						} else {
-							// Normal pattern matching (standard behavior)
-							foreach ( $translations as $originalText => $translatedText ) {
-								$originalText = normalizeText($originalText);
-
-								$prevSegment = $segment;
-								if ($wrapExcludedWords) {
-									// Use word boundaries to avoid sub-replacing inside already translated words
-									$pattern = '/' . (preg_match('/^\w/u', trim($originalText)) ? '(?<!\w)' : '') . preg_quote(trim($originalText), '/') . '(?!\w)/' . ($caseInsensitive ? 'ui' : 'u');
-									$segment = preg_replace($pattern, $translatedText, $segment);
-								} else {
-									// Use word boundaries to avoid sub-replacing inside already translated words
-									$pattern = '/' . (preg_match('/^\w/u', trim($originalText)) ? '(?<!\w)' : '') . preg_quote(trim($originalText), '/') . '(?!\w)/' . ($caseInsensitive ? 'ui' : 'u');
-									$segment = preg_replace($pattern, $translatedText, $segment);
-									if ($segment !== $prevSegment) {
-										break;
-									}
-								}
+							$decodedText = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+							if ($decodedText === $text) {
+								return $translated;
 							}
+							$decodedTranslated = $translateTextAsIs($decodedText);
+							if ($decodedTranslated === $decodedText) {
+								return $translated;
+							}
+							return htmlspecialchars($decodedTranslated, ENT_NOQUOTES | ENT_HTML5, 'UTF-8', false);
+						};
+
+						// Placeholders mode: a segment with inline tags is translated as a whole sentence with the markers (key built by the client
+						// side); without such a translation its parts (the texts between the tags and the texts of the tags) are translated
+						// separately, as when the option is disabled. The tags are never dropped
+						$inlineLocalMap = [];
+						if ($inlinePlaceholders) {
+							$segment = gpt_inline_localize_tokens($segment, $inlineLocalMap);
 						}
+						if ($inlineLocalMap) {
+							$lookupKey = gpt_inline_normalize_key($segment, $caseInsensitive, $matchQuotes);
+							// Only a sentence with text outside the tags is a whole-sentence key (an element made only of tags, e.g. a menu item, is
+							// translated by its parts, with the plain keys of the texts)
+							$textOutsideTags = trim(preg_replace('~\[\[(\d+)\]\].*?\[\[/\1\]\]~su', '', $segment));
+							if ($textOutsideTags !== '' && isset($inlinePlaceholdersLookup[$lookupKey])) {
+								preg_match('~^\s*~', $segment, $leadingSpace);
+								preg_match('~\s*$~', $segment, $trailingSpace);
+								$segment = $leadingSpace[0] . trim($inlinePlaceholdersLookup[$lookupKey]) . $trailingSpace[0];
+							} else {
+								$parts = preg_split('~(\[\[/?\d+\]\])~', $segment, -1, PREG_SPLIT_DELIM_CAPTURE);
+								foreach ($parts as $partIndex => $part) {
+									if (trim($part) !== '' && !preg_match('~^\[\[/?\d+\]\]$~', $part)) {
+										$parts[$partIndex] = $translateText($part);
+									}
+								}
+								$segment = implode('', $parts);
+							}
+							$segment = gpt_inline_globalize_markers($segment, $inlineLocalMap);
+						} else {
+							$segment = $translateText($segment);
+						}
+						// Not translated: the original segment, as it was. Translated: with its original leading and trailing whitespace
+						$segment = $segment === $normalizedSegment ? $originalSegment : $segmentLeading . $segment . $segmentTrailing;
 					}
 				}
 
@@ -540,9 +1077,19 @@ add_action ( 'template_redirect', function () {
 				}
 			}
 
+			// Placeholders mode: restore the original inline tags
+			if ($inlinePlaceholders) {
+				$html = gpt_inline_restore_tokens($html, $inlineTokenStore);
+			}
+
 			// Replace alt and title in images
 			if (! empty ( $settings ['translate_altimages'] )) {
 				$html = preg_replace_callback ( '/<img[^>]*\b(alt|title)\s*=\s*([\"\'])(.*?)\2[^>]*>/i', function ($matches) use ($altTranslations, $caseInsensitive, $matchQuotes) {
+					// A tag with another tag inside its attributes (e.g. a LiteSpeed <esi:include> in href, src, alt or title): the
+					// match ends at the end of the inner tag, so the tag is left untouched
+					if (strpos(substr($matches[0], 1), '<') !== false) {
+						return $matches[0];
+					}
 					$attr = $matches [1];
 					$quote = $matches [2];
 					$value = $matches [3];
@@ -554,12 +1101,17 @@ add_action ( 'template_redirect', function () {
 						
 						$value = $caseInsensitive ? str_ireplace ( trim ( $original ), $translated, $value ) : str_replace ( trim ( $original ), $translated, $value );
 					}
-					return preg_replace ( '/\b' . $attr . '\s*=\s*["\'].*?["\']/', "$attr=$quote$value$quote", $matches [0] );
+					return gpt_replace_tag_attribute ( $matches [0], $attr, $quote, esc_attr($value) );
 				}, $html );
 				
 				// Check if also images 'src' are enabled to be translated
 				if (! empty ( $settings ['translate_srcimages'] )) {
 					$html = preg_replace_callback('/<img\b[^>]*\bsrc\s*=\s*(["\'])(.*?)\1[^>]*>/i', function ($matches) use ($altTranslations, $caseInsensitive, $matchQuotes) {
+						// A tag with another tag inside its attributes (e.g. a LiteSpeed <esi:include> in href, src, alt or title): the
+						// match ends at the end of the inner tag, so the tag is left untouched
+						if (strpos(substr($matches[0], 1), '<') !== false) {
+							return $matches[0];
+						}
 						$originalTag = $matches[0];
 						$quote = $matches[1];
 						$srcValue = ltrim($matches[2], '/');
@@ -587,12 +1139,12 @@ add_action ( 'template_redirect', function () {
 						// If a translation was found, replace src and srcset
 						if ($translatedSrcValue !== null) {
 							// Replace the src attribute
-							$modifiedTag = preg_replace('/\bsrc\s*=\s*["\'].*?["\']/i', 'src=' . $quote . $translatedSrcValue . $quote, $originalTag);
-							
+							$modifiedTag = preg_replace('/\bsrc\s*=\s*["\'].*?["\']/i', 'src=' . $quote . esc_attr($translatedSrcValue) . $quote, $originalTag);
+
 							// Check if srcset exists and replace it with the translated src value
 							if (preg_match('/\bsrcset\s*=\s*(["\'])(.*?)\1/i', $modifiedTag, $srcsetMatch)) {
 								$srcsetQuote = $srcsetMatch[1];
-								$modifiedTag = preg_replace('/\bsrcset\s*=\s*["\'].*?["\']/i', 'srcset=' . $srcsetQuote . $translatedSrcValue . $srcsetQuote, $modifiedTag);
+								$modifiedTag = preg_replace('/\bsrcset\s*=\s*["\'].*?["\']/i', 'srcset=' . $srcsetQuote . esc_attr($translatedSrcValue) . $srcsetQuote, $modifiedTag);
 							}
 							
 							return $modifiedTag;
@@ -605,6 +1157,11 @@ add_action ( 'template_redirect', function () {
 				// Check if also iframes 'src' are enabled to be translated
 				if (! empty ( $settings ['translate_srciframes'] )) {
 					$html = preg_replace_callback('/<iframe\b[^>]*\bsrc\s*=\s*(["\'])(.*?)\1[^>]*>/i', function ($matches) use ($altTranslations, $caseInsensitive, $matchQuotes) {
+						// A tag with another tag inside its attributes (e.g. a LiteSpeed <esi:include> in href, src, alt or title): the
+						// match ends at the end of the inner tag, so the tag is left untouched
+						if (strpos(substr($matches[0], 1), '<') !== false) {
+							return $matches[0];
+						}
 						$originalTag = $matches[0];
 						$quote = $matches[1];
 						$srcValue = ltrim($matches[2], '/');
@@ -630,16 +1187,21 @@ add_action ( 'template_redirect', function () {
 						}
 						
 						if ($translatedSrcValue !== null) {
-							return preg_replace('/\bsrc\s*=\s*["\'].*?["\']/i', 'src=' . $quote . $translatedSrcValue . $quote, $originalTag);
+							return preg_replace('/\bsrc\s*=\s*["\'].*?["\']/i', 'src=' . $quote . esc_attr($translatedSrcValue) . $quote, $originalTag);
 						}
-						
+
 						return $originalTag;
 					}, $html);
 				}
-				
+
 				// Check if also videos 'src' are enabled to be translated
 				if (! empty ( $settings ['translate_srcvideos'] )) {
 					$html = preg_replace_callback('/<(video|source)\b[^>]*\bsrc\s*=\s*(["\'])(.*?)\2[^>]*>/i', function ($matches) use ($altTranslations, $caseInsensitive, $matchQuotes) {
+						// A tag with another tag inside its attributes (e.g. a LiteSpeed <esi:include> in href, src, alt or title): the
+						// match ends at the end of the inner tag, so the tag is left untouched
+						if (strpos(substr($matches[0], 1), '<') !== false) {
+							return $matches[0];
+						}
 						$originalTag = $matches[0];
 						$quote = $matches[2];
 						$srcValue = ltrim($matches[3], '/');
@@ -665,9 +1227,9 @@ add_action ( 'template_redirect', function () {
 						}
 						
 						if ($translatedSrcValue !== null) {
-							return preg_replace('/\bsrc\s*=\s*["\'].*?["\']/i', 'src=' . $quote . $translatedSrcValue . $quote, $originalTag);
+							return preg_replace('/\bsrc\s*=\s*["\'].*?["\']/i', 'src=' . $quote . esc_attr($translatedSrcValue) . $quote, $originalTag);
 						}
-						
+
 						return $originalTag;
 					}, $html);
 				}
@@ -681,10 +1243,10 @@ add_action ( 'template_redirect', function () {
 
 			// Translate <meta name="description" content="...">
 			$html = preg_replace_callback(
-				'~<meta\s+(?:name|property)=["\'](?:description|og:description|twitter:description|dc\.description)["\']\s+content=["\'](.*?)["\'][^>]*>~i',
+				'~<meta\s+(?:name|property)=["\'](?:description|og:description|twitter:description|dc\.description)["\']\s+content=(["\'])(.*?)\1[^>]*>~i',
 				function ($matches) use ($altTranslations, $caseInsensitive, $matchQuotes) {
 					$originalTag = $matches[0];
-					$contentValue = $matches[1];
+					$contentValue = $matches[2];
 					
 					// DECODIFICA HTML entities PRIMA del confronto
 					$contentValue = html_entity_decode($contentValue, ENT_QUOTES | ENT_HTML5, 'UTF-8');
@@ -706,11 +1268,7 @@ add_action ( 'template_redirect', function () {
 					// RI-ENCODIFICA per l'HTML output (sicurezza)
 					$contentValue = htmlspecialchars($contentValue, ENT_QUOTES | ENT_HTML5, 'UTF-8');
 					
-					return preg_replace(
-						'/content=["\'].*?["\']/i',
-						'content="' . $contentValue . '"',
-						$originalTag
-					);
+					return gpt_replace_tag_attribute($originalTag, 'content', $matches[1], $contentValue);
 				},
 				$html
 			);
@@ -741,7 +1299,17 @@ add_action ( 'template_redirect', function () {
 					$html
 				);
 			}
-			
+
+			// Translate <meta property="og:url"> to the current translated URL, so themes/SEO
+			// plugins that already output og:url with the original-language URL get corrected
+			// to point to the actual translated page being served
+			$currentPageUrl = home_url($uri);
+			$html = preg_replace(
+				'~(<meta\s+property=["\']og:url["\']\s+content=["\']).*?(["\'][^>]*>)~i',
+				'$1' . htmlspecialchars($currentPageUrl, ENT_QUOTES, 'UTF-8') . '$2',
+				$html
+			);
+
 			// Add skip marker
 			$html = preg_replace ( '/<body/i', '<body data-gptranslateskip="1" data-gptranslateoriginalalias="' . $row['pagelink'] . '"', $html, 1 );
 			
@@ -752,9 +1320,19 @@ add_action ( 'template_redirect', function () {
 				$html = preg_replace_callback(
 						'/<a\s+([^>]*\s)?href\s*=\s*(["\'])(.*?)\2([^>]*)>/i',
 						function($matches) use ($translatedAliasesMap, $translatedAliasesRelativeMap, $settings, $exclusions, $page_exclusions) {
+							// A tag with another tag inside its attributes (e.g. a LiteSpeed <esi:include> in href, src, alt or title): the
+							// match ends at the end of the inner tag, so the tag is left untouched
+							if (strpos(substr($matches[0], 1), '<') !== false) {
+								return $matches[0];
+							}
 							$fullTag = $matches[0];
 							$quote = $matches[2];
 							$href = $matches[3];
+
+							// The links to the other languages printed by the module (hidden nav) are never rewritten
+							if (strpos($fullTag, 'data-gpt-ssr-link') !== false) {
+								return $fullTag;
+							}
 
 							// Check if link should be excluded from rewriting
 							if (gptranslate_should_exclude_link($href, $exclusions, $page_exclusions)) {
@@ -823,6 +1401,11 @@ add_action ( 'template_redirect', function () {
 					$html = preg_replace_callback(
 						'/<form\s+([^>]*\s)?action\s*=\s*(["\'])(.*?)\2([^>]*)>/i',
 						function($matches) use ($translatedAliasesMap, $translatedAliasesRelativeMap, $settings, $translatedLang, $siteUrl, $siteHost, $knownLangs) {
+							// A tag with another tag inside its attributes (e.g. a LiteSpeed <esi:include> in href, src, alt or title): the
+							// match ends at the end of the inner tag, so the tag is left untouched
+							if (strpos(substr($matches[0], 1), '<') !== false) {
+								return $matches[0];
+							}
 							$fullTag = $matches[0];
 							$quote = $matches[2];
 							$action = $matches[3];
@@ -919,8 +1502,8 @@ add_action ( 'template_redirect', function () {
 		} elseif ($settings ['serverside_translations_method'] == 'domdocument') {
 			// Solution 2: classic DOMDocument approach, effective but could cause closing tags and encoding issues
 			try {
-				$translationsArray = json_decode ( $row['translations'], true ) ?? [ ];
-				$altTranslationsArray = json_decode ( $row['alt_translations'] ?? '', true ) ?: [ ];
+				$translationsArray = gpt_sanitize_translation_values( $row['translations'] );
+				$altTranslationsArray = gpt_sanitize_translation_values( $row['alt_translations'] ?? '' );
 
 				// Sort the translation keys in descending order by length.
 				uksort ( $translationsArray, function ( $a, $b ) {
@@ -934,6 +1517,56 @@ add_action ( 'template_redirect', function () {
 
 				// Flatten formatting tags in the body to improve matching if enabled
 				if($flattenInnerFormattingTags) {
+					// True when the formatting element is the only content of its parent and contains a single text block: flattening it
+					// recovers no context and only loses the formatting (e.g. <h4><b>Support</b></h4>)
+					function gp_is_sole_formatting_wrapper_dom($node, $tagsToRemove) {
+						$tags = array_map(function ($t) { return strtolower(trim($t)); }, $tagsToRemove);
+						$nbsp = array('&nbsp;', "\xc2\xa0", "\xa0");
+						$parent = $node->parentNode;
+						if (!$parent || $parent->nodeType !== XML_ELEMENT_NODE) {
+							return false;
+						}
+
+						// The element must contain a single text node and only other formatting tags
+						$state = array('textNodes' => 0, 'onlyFormatting' => true);
+						$inspect = function ($element) use (&$inspect, &$state, $tags, $nbsp) {
+							foreach ($element->childNodes as $child) {
+								if ($child->nodeType === XML_TEXT_NODE || $child->nodeType === XML_CDATA_SECTION_NODE) {
+									if (trim(str_replace($nbsp, '', $child->textContent)) !== '') {
+										$state['textNodes']++;
+									}
+								} elseif ($child->nodeType === XML_ELEMENT_NODE) {
+									if (in_array(strtolower($child->nodeName), $tags)) {
+										$inspect($child);
+									} else {
+										$state['onlyFormatting'] = false;
+									}
+								}
+							}
+						};
+						$inspect($node);
+						if (!$state['onlyFormatting'] || $state['textNodes'] !== 1) {
+							return false;
+						}
+
+						// No other text on the same line: walk the siblings on both sides up to a <br>, a block element or the parent edge
+						// (elements without text, such as icons, do not count). A tag spanning a whole line recovers no context once flattened,
+						// since the <br> splits the text anyway, so flattening it would only lose the formatting
+						// (e.g. <h1><strong>EVERY BID</strong><br>DRIVES A DREAM</h1>)
+						$lineBreakTags = array('br', 'p', 'div', 'ul', 'ol', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'table', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th', 'section', 'article', 'header', 'footer', 'nav', 'aside', 'blockquote', 'pre', 'hr', 'figure', 'figcaption', 'dl', 'dt', 'dd', 'form', 'fieldset', 'address', 'main');
+						foreach (array('previousSibling', 'nextSibling') as $direction) {
+							for ($sibling = $node->$direction; $sibling; $sibling = $sibling->$direction) {
+								if ($sibling->nodeType === XML_ELEMENT_NODE && in_array(strtolower($sibling->nodeName), $lineBreakTags)) {
+									break;
+								}
+								if (($sibling->nodeType === XML_TEXT_NODE || $sibling->nodeType === XML_ELEMENT_NODE) && trim(str_replace($nbsp, '', $sibling->textContent)) !== '') {
+									return false;
+								}
+							}
+						}
+
+						return true;
+					}
 					function gp_flatten_inner_formatting_tags($html, $tagsToRemove) {
 						$dom = new DOMDocument();
 						libxml_use_internal_errors(true);
@@ -975,6 +1608,10 @@ add_action ( 'template_redirect', function () {
 									continue;
 								}
 
+								// Keep the formatting tag when it is the only content of its parent: there is no context to recover
+								if (gp_is_sole_formatting_wrapper_dom($node, $tagsToRemove)) {
+									continue;
+								}
 								$text = $node->textContent; // prende il testo "visibile" (quello che vuoi)
 								$textNode = $dom->createTextNode($text);
 
@@ -1106,104 +1743,7 @@ add_action ( 'template_redirect', function () {
 
 					// INCREMENTAL FIX: Use exact match only if incremental preserve new texts is enabled
 					if ($incrementalEnabledPreserveNewTexts) {
-						// Extract leading/trailing whitespace from original text
-						preg_match('/^(\s*)(.*?)(\s*)$/s', $textContent, $wsMatches);
-						$leadingWhitespace = $wsMatches[1] ?? '';
-						$trailingWhitespace = $wsMatches[3] ?? '';
-
-						// Apply dictionary replacement for incremental matching (matches client-side behavior)
-						$normalizedNodeText = $caseInsensitive ? mb_strtolower(normalizeTextForIncremental($textContent, $settings, $originalLang, $translatedLang), 'UTF-8') : normalizeTextForIncremental($textContent, $settings, $originalLang, $translatedLang);
-						$found = false;
-
-						// Step 1: Exact match
-						foreach ($translationsArray as $originalText => $translatedText) {
-							$normalizedOrig = $caseInsensitive ? mb_strtolower(normalizeTextForIncremental($originalText, $settings, $originalLang, $translatedLang), 'UTF-8') : normalizeTextForIncremental($originalText, $settings, $originalLang, $translatedLang);
-							if (trim($normalizedNodeText) === trim($normalizedOrig)) {
-								$textContent = $leadingWhitespace . $translatedText . $trailingWhitespace;
-								$found = true;
-								break;
-							}
-						}
-
-						// Step 2: Excluded-words-aware fragment matching
-						// Mirrors client-side wrap_excluded_words behavior: client creates SEPARATE text nodes
-						// around excluded words, so DB stores fragments separately, NOT the full text.
-						// Example: "Now i add a new text and modify the page" with 'text' excluded
-						//   Client creates 3 nodes: "Now i add a new ", "text" (preserved), " and modify the page"
-						//   DB stores: "Now i add a new " → "Ora aggiungo un nuovo ", " and modify the page" → " e modificare la pagina"
-						// We split the text by excluded words, translate each fragment, preserve excluded words.
-						if (!$found && !empty($excludedWordsList)) {
-							$excludedPattern = '';
-							foreach ($excludedWordsList as $excludedWord) {
-								$excludedWord = trim($excludedWord);
-								if (!empty($excludedWord)) {
-									$excludedPattern .= ($excludedPattern ? '|' : '') . preg_quote($excludedWord, '/');
-								}
-							}
-
-							if (!empty($excludedPattern)) {
-								// Split keeping excluded words as delimiters (PREG_SPLIT_DELIM_CAPTURE)
-								$parts = preg_split(
-									'/((?<!\w)(?:' . $excludedPattern . ')(?!\w))/' . ($caseInsensitive ? 'ui' : 'u'),
-									$textContent,
-									-1,
-									PREG_SPLIT_DELIM_CAPTURE
-								);
-
-								if (is_array($parts) && count($parts) > 1) {
-									$rebuiltText = '';
-									$anyTranslated = false;
-
-									foreach ($parts as $part) {
-										if ($part === '') {
-											continue;
-										}
-										// Check if this part is an excluded word - preserve as-is
-										$isExcluded = false;
-										$matchedExcludedWord = '';
-										foreach ($excludedWordsList as $excludedWord) {
-											if (strcasecmp(trim($part), trim($excludedWord)) === 0) {
-												$isExcluded = true;
-												$matchedExcludedWord = mb_strtolower(trim($excludedWord), 'UTF-8');
-												break;
-											}
-										}
-										
-										if ($isExcluded) {
-											$replacement = $excludedWordsReplacementMap[$matchedExcludedWord] ?? '';
-											if ($replacement !== '') {
-												$rebuiltText .= $replacement;
-												$anyTranslated = true;
-											} else {
-												$rebuiltText .= $part;
-											}
-										} else {
-											// Try to find an exact match for this fragment in DB
-											$normalizedPart = $caseInsensitive ? mb_strtolower(normalizeTextForIncremental($part, $settings, $originalLang, $translatedLang), 'UTF-8') : normalizeTextForIncremental($part, $settings, $originalLang, $translatedLang);
-											$fragTranslated = false;
-											foreach ($translationsArray as $originalText => $translatedText) {
-												$normalizedOrig = $caseInsensitive ? mb_strtolower(normalizeTextForIncremental($originalText, $settings, $originalLang, $translatedLang), 'UTF-8') : normalizeTextForIncremental($originalText, $settings, $originalLang, $translatedLang);
-												if (trim($normalizedPart) !== '' && trim($normalizedPart) === trim($normalizedOrig)) {
-													$rebuiltText .= $translatedText;
-													$fragTranslated = true;
-													$anyTranslated = true;
-													break;
-												}
-											}
-											if (!$fragTranslated) {
-												// Fragment not found in DB - keep original
-												$rebuiltText .= $part;
-											}
-										}
-									}
-
-									if ($anyTranslated) {
-										$textContent = $rebuiltText;
-										$found = true;
-									}
-								}
-							}
-						}
+						$textContent = gpt_incremental_translate_text($textContent, $incrementalContext);
 					} else {
 						// Normal pattern matching (standard behavior)
 						foreach ( $translationsArray as $originalText => $translatedText ) {
@@ -1212,11 +1752,11 @@ add_action ( 'template_redirect', function () {
 							$prevTextContent = $textContent; // Save the current state
 							if ($wrapExcludedWords) {
 								// Use word boundaries to avoid sub-replacing inside already translated words
-								$pattern = '/' . (preg_match('/^\w/u', trim($originalText)) ? '(?<!\w)' : '') . preg_quote(trim($originalText), '/') . '(?!\w)/' . ($caseInsensitive ? 'ui' : 'u');
+								$pattern = gpt_partial_match_pattern(trim($originalText), $caseInsensitive ? 'ui' : 'u');
 								$textContent = preg_replace($pattern, $translatedText, $textContent);
 							} else {
 								// Use word boundaries to avoid sub-replacing inside already translated words
-								$pattern = '/' . (preg_match('/^\w/u', trim($originalText)) ? '(?<!\w)' : '') . preg_quote(trim($originalText), '/') . '(?!\w)/' . ($caseInsensitive ? 'ui' : 'u');
+								$pattern = gpt_partial_match_pattern(trim($originalText), $caseInsensitive ? 'ui' : 'u');
 								$textContent = preg_replace($pattern, $translatedText, $textContent);
 								if ($textContent !== $prevTextContent) {
 									break;
@@ -1234,6 +1774,11 @@ add_action ( 'template_redirect', function () {
 					$linkNodes = $xpath->query('//a[@href]');
 					foreach ($linkNodes as $linkNode) {
 						$href = $linkNode->getAttribute('href');
+
+						// The links to the other languages printed by the module (hidden nav) are never rewritten
+						if ($linkNode->hasAttribute('data-gpt-ssr-link')) {
+							continue;
+						}
 
 						// Check if link should be excluded from rewriting
 						if (gptranslate_should_exclude_link($href, $exclusions, $page_exclusions)) {
@@ -1382,9 +1927,9 @@ add_action ( 'template_redirect', function () {
 								break;
 							}
 						}
-						$imgNode->setAttribute ( 'alt', $altText );
+						$imgNode->setAttribute ( 'alt', esc_attr($altText) );
 					}
-					
+
 					$imgNodesTitle = $xpath->query ( '//img[@title]' );
 					foreach ( $imgNodesTitle as $imgNode ) {
 						$titleText = $imgNode->getAttribute ( 'title' );
@@ -1405,9 +1950,9 @@ add_action ( 'template_redirect', function () {
 								break;
 							}
 						}
-						$imgNode->setAttribute ( 'title', $titleText );
+						$imgNode->setAttribute ( 'title', esc_attr($titleText) );
 					}
-					
+
 					// Check if also images 'src' are enabled to be translated
 					if (! empty ( $settings ['translate_srcimages'] )) {
 						$imgNodesSrc = $xpath->query ( '//img[@src]' );
@@ -1440,11 +1985,11 @@ add_action ( 'template_redirect', function () {
 							// If a translation was found, replace src and srcset
 							if ($translatedSrcValue !== null) {
 								// Replace the src attribute
-								$imgNode->setAttribute ( 'src', $translatedSrcValue );
-								
+								$imgNode->setAttribute ( 'src', esc_attr($translatedSrcValue) );
+
 								// Check if srcset exists and replace it with the translated src value
 								if ($imgNode->hasAttribute ( 'srcset' )) {
-									$imgNode->setAttribute ( 'srcset', $translatedSrcValue );
+									$imgNode->setAttribute ( 'srcset', esc_attr($translatedSrcValue) );
 								}
 							}
 						}
@@ -1480,7 +2025,7 @@ add_action ( 'template_redirect', function () {
 							}
 							
 							if ($translatedSrcValue !== null) {
-								$iframeNode->setAttribute ( 'src', $translatedSrcValue );
+								$iframeNode->setAttribute ( 'src', esc_attr($translatedSrcValue) );
 							}
 						}
 					}
@@ -1515,7 +2060,7 @@ add_action ( 'template_redirect', function () {
 							}
 							
 							if ($translatedSrcValue !== null) {
-								$videoNode->setAttribute ( 'src', $translatedSrcValue );
+								$videoNode->setAttribute ( 'src', esc_attr($translatedSrcValue) );
 							}
 						}
 					}
@@ -1560,9 +2105,9 @@ add_action ( 'template_redirect', function () {
 						if ($contentValue !== $prev) break;
 					}
 					
-					$meta->setAttribute('content', $contentValue);
+					$meta->setAttribute('content', esc_attr($contentValue));
 				}
-				
+
 				$ogTitleNodes = $xpath->query('//meta[@property="og:title"]');
 				if ($ogTitleNodes->length > 0) {
 					// Find the <title> tag to get the translated title
@@ -1590,7 +2135,18 @@ add_action ( 'template_redirect', function () {
 						}
 					}
 				}
-				
+
+				// Translate <meta property="og:url"> to the current translated URL, so themes/SEO
+				// plugins that already output og:url with the original-language URL get corrected
+				// to point to the actual translated page being served
+				$ogUrlNodes = $xpath->query('//meta[@property="og:url"]');
+				if ($ogUrlNodes->length > 0) {
+					$currentPageUrl = home_url($uri);
+					foreach ($ogUrlNodes as $ogUrlNode) {
+						$ogUrlNode->setAttribute('content', $currentPageUrl);
+					}
+				}
+
 				// Optionally, add an attribute to the <body> tag to signal that translations were applied.
 				$bodyTag = $doc->getElementsByTagName ( 'body' )->item ( 0 );
 				if ($bodyTag) {
@@ -1626,8 +2182,9 @@ add_action ( 'template_redirect', function () {
 					);
 				}
 				
-				// Decode HTML entities back into UTF-8 characters.
-				$html = html_entity_decode ( $html, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+				// Decode HTML entities back into UTF-8 characters, but preserve
+				// quote entities (&quot; &#039;) so esc_attr() output on attributes is not undone.
+				$html = gpt_decode_page_entities ( $html );
 	
 			} catch ( Exception $e ) {
 				// Handle exception if needed
@@ -1662,7 +2219,7 @@ add_action ( 'template_redirect', function () {
 			}
 			
 			// Recursive function to process all text nodes.
-			function processTextNodes($node, $excludedNodes, $translationsArray, $caseInsensitive, $matchQuotes, $incrementalEnabledPreserveNewTexts, $excludedWordsList, $excludedWordsReplacementMap, $settings, $originalLang, $translatedLang) {
+			function processTextNodes($node, $excludedNodes, $translationsArray, $caseInsensitive, $matchQuotes, $incrementalEnabledPreserveNewTexts, $incrementalContext) {
 				if ($node->tag === 'text') {
 					if (! nodeIsInsideExcluded($node, $excludedNodes) && ! nodeIsInsideTags($node, ['script', 'style', 'noscript']) && trim($node->innertext) && $node->innertext != "\t") {
 						$text = $node->innertext;
@@ -1675,104 +2232,7 @@ add_action ( 'template_redirect', function () {
 
 						// INCREMENTAL FIX: Use exact match only if incremental preserve new texts is enabled
 						if ($incrementalEnabledPreserveNewTexts) {
-							// Extract leading/trailing whitespace from original text
-							preg_match('/^(\s*)(.*?)(\s*)$/s', $text, $wsMatches);
-							$leadingWhitespace = $wsMatches[1] ?? '';
-							$trailingWhitespace = $wsMatches[3] ?? '';
-
-							// Apply dictionary replacement for incremental matching (matches client-side behavior)
-							$normalizedNodeText = $caseInsensitive ? mb_strtolower(normalizeTextForIncremental($text, $settings, $originalLang, $translatedLang), 'UTF-8') : normalizeTextForIncremental($text, $settings, $originalLang, $translatedLang);
-							$found = false;
-
-							// Step 1: Exact match
-							foreach ($translationsArray as $originalText => $translatedText) {
-								$normalizedOrig = $caseInsensitive ? mb_strtolower(normalizeTextForIncremental($originalText, $settings, $originalLang, $translatedLang), 'UTF-8') : normalizeTextForIncremental($originalText, $settings, $originalLang, $translatedLang);
-								if (trim($normalizedNodeText) === trim($normalizedOrig)) {
-									$text = $leadingWhitespace . $translatedText . $trailingWhitespace;
-									$found = true;
-									break;
-								}
-							}
-
-							// Step 2: Excluded-words-aware fragment matching
-							// Mirrors client-side wrap_excluded_words behavior: client creates SEPARATE text nodes
-							// around excluded words, so DB stores fragments separately, NOT the full text.
-							// Example: "Now i add a new text and modify the page" with 'text' excluded
-							//   Client creates 3 nodes: "Now i add a new ", "text" (preserved), " and modify the page"
-							//   DB stores: "Now i add a new " → "Ora aggiungo un nuovo ", " and modify the page" → " e modificare la pagina"
-							// We split the text by excluded words, translate each fragment, preserve excluded words.
-							if (!$found && !empty($excludedWordsList)) {
-								$excludedPattern = '';
-								foreach ($excludedWordsList as $excludedWord) {
-									$excludedWord = trim($excludedWord);
-									if (!empty($excludedWord)) {
-										$excludedPattern .= ($excludedPattern ? '|' : '') . preg_quote($excludedWord, '/');
-									}
-								}
-
-								if (!empty($excludedPattern)) {
-									// Split keeping excluded words as delimiters (PREG_SPLIT_DELIM_CAPTURE)
-									$parts = preg_split(
-										'/((?<!\w)(?:' . $excludedPattern . ')(?!\w))/' . ($caseInsensitive ? 'ui' : 'u'),
-										$text,
-										-1,
-										PREG_SPLIT_DELIM_CAPTURE
-									);
-
-									if (is_array($parts) && count($parts) > 1) {
-										$rebuiltText = '';
-										$anyTranslated = false;
-
-										foreach ($parts as $part) {
-											if ($part === '') {
-												continue;
-											}
-											// Check if this part is an excluded word - preserve as-is
-											$isExcluded = false;
-											$matchedExcludedWord = '';
-											foreach ($excludedWordsList as $excludedWord) {
-												if (strcasecmp(trim($part), trim($excludedWord)) === 0) {
-													$isExcluded = true;
-													$matchedExcludedWord = mb_strtolower(trim($excludedWord), 'UTF-8');
-													break;
-												}
-											}
-											
-											if ($isExcluded) {
-												$replacement = $excludedWordsReplacementMap[$matchedExcludedWord] ?? '';
-												if ($replacement !== '') {
-													$rebuiltText .= $replacement;
-													$anyTranslated = true;
-												} else {
-													$rebuiltText .= $part;
-												}
-											} else {
-												// Try to find an exact match for this fragment in DB
-												$normalizedPart = $caseInsensitive ? mb_strtolower(normalizeTextForIncremental($part, $settings, $originalLang, $translatedLang), 'UTF-8') : normalizeTextForIncremental($part, $settings, $originalLang, $translatedLang);
-												$fragTranslated = false;
-												foreach ($translationsArray as $originalText => $translatedText) {
-													$normalizedOrig = $caseInsensitive ? mb_strtolower(normalizeTextForIncremental($originalText, $settings, $originalLang, $translatedLang), 'UTF-8') : normalizeTextForIncremental($originalText, $settings, $originalLang, $translatedLang);
-													if (trim($normalizedPart) !== '' && trim($normalizedPart) === trim($normalizedOrig)) {
-														$rebuiltText .= $translatedText;
-														$fragTranslated = true;
-														$anyTranslated = true;
-														break;
-													}
-												}
-												if (!$fragTranslated) {
-													// Fragment not found in DB - keep original
-													$rebuiltText .= $part;
-												}
-											}
-										}
-
-										if ($anyTranslated) {
-											$text = $rebuiltText;
-											$found = true;
-										}
-									}
-								}
-							}
+							$text = gpt_incremental_translate_text($text, $incrementalContext);
 						} else {
 							// Normal pattern matching (standard behavior)
 							// Apply translations without overriding longer translations
@@ -1782,7 +2242,7 @@ add_action ( 'template_redirect', function () {
 
 								if ($caseInsensitive) {
 									$text = preg_replace_callback(
-											'/' . (preg_match('/^\w/u', trim($originalText)) ? '(?<!\w)' : '') . preg_quote(trim($originalText), '/') . '(?!\w)/ui',
+											gpt_partial_match_pattern(trim($originalText), 'ui'),
 											function ($matches) use ($translatedText, &$processedParts) {
 												if (in_array($matches[0], $processedParts, true)) {
 													return $matches[0];
@@ -1794,7 +2254,7 @@ add_action ( 'template_redirect', function () {
 											);
 								} else {
 									$text = preg_replace_callback(
-											'/' . (preg_match('/^\w/u', trim($originalText)) ? '(?<!\w)' : '') . preg_quote(trim($originalText), '/') . '(?!\w)/',
+											gpt_partial_match_pattern(trim($originalText), 'u'),
 											function ($matches) use ($translatedText, &$processedParts) {
 												if (in_array($matches[0], $processedParts, true)) {
 													return $matches[0];
@@ -1816,7 +2276,7 @@ add_action ( 'template_redirect', function () {
 					}
 					if (isset($node->nodes) && is_array($node->nodes)) {
 						foreach ($node->nodes as $child) {
-							processTextNodes($child, $excludedNodes, $translationsArray, $caseInsensitive, $matchQuotes, $incrementalEnabledPreserveNewTexts, $excludedWordsList, $excludedWordsReplacementMap, $settings, $originalLang, $translatedLang);
+							processTextNodes($child, $excludedNodes, $translationsArray, $caseInsensitive, $matchQuotes, $incrementalEnabledPreserveNewTexts, $incrementalContext);
 						}
 					}
 				}
@@ -1824,8 +2284,8 @@ add_action ( 'template_redirect', function () {
 			
 			// Main processing code.
 			try {
-				$translationsArray = json_decode($row['translations'], true) ?? [];
-				$altTranslationsArray = json_decode($row['alt_translations'] ?? '', true) ?: [];
+				$translationsArray = gpt_sanitize_translation_values($row['translations']);
+				$altTranslationsArray = gpt_sanitize_translation_values($row['alt_translations'] ?? '');
 
 				// Sort translations by descending key length
 				uksort($translationsArray, function ($a, $b) {
@@ -1840,6 +2300,63 @@ add_action ( 'template_redirect', function () {
 				// Flatten formatting tags regex
 				if($flattenInnerFormattingTags) {
 					// Flatten formatting tags in the body to improve matching if enabled
+					// True when the formatting element is the only content of its parent and contains a single text block: flattening it
+					// recovers no context and only loses the formatting (e.g. <h4><b>Support</b></h4>)
+					function gp_is_sole_formatting_wrapper_simplehtmldom($n, $tagsToRemove) {
+						$tags = array_map(function ($t) { return strtolower(trim($t)); }, $tagsToRemove);
+						$nbsp = array('&nbsp;', "\xc2\xa0", "\xa0");
+						$parent = $n->parent();
+						if (!$parent || $parent->tag === 'root') {
+							return false;
+						}
+
+						// The element must contain a single text node and only other formatting tags
+						$state = array('textNodes' => 0, 'onlyFormatting' => true);
+						$inspect = function ($element) use (&$inspect, &$state, $tags, $nbsp) {
+							$children = is_array($element->nodes) ? $element->nodes : array();
+							foreach ($children as $child) {
+								if ($child->tag === 'text') {
+									if (trim(str_replace($nbsp, '', $child->plaintext)) !== '') {
+										$state['textNodes']++;
+									}
+								} elseif ($child->nodetype == 1) {
+									if (in_array(strtolower($child->tag), $tags)) {
+										$inspect($child);
+									} else {
+										$state['onlyFormatting'] = false;
+									}
+								}
+							}
+						};
+						$inspect($n);
+						if (!$state['onlyFormatting'] || $state['textNodes'] !== 1) {
+							return false;
+						}
+
+						// No other text on the same line: walk the siblings on both sides up to a <br>, a block element or the parent edge
+						// (elements without text, such as icons, do not count). A tag spanning a whole line recovers no context once flattened,
+						// since the <br> splits the text anyway, so flattening it would only lose the formatting
+						// (e.g. <h1><strong>EVERY BID</strong><br>DRIVES A DREAM</h1>)
+						$lineBreakTags = array('br', 'p', 'div', 'ul', 'ol', 'li', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'table', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th', 'section', 'article', 'header', 'footer', 'nav', 'aside', 'blockquote', 'pre', 'hr', 'figure', 'figcaption', 'dl', 'dt', 'dd', 'form', 'fieldset', 'address', 'main');
+						$siblings = is_array($parent->nodes) ? array_values($parent->nodes) : array();
+						$position = array_search($n, $siblings, true);
+						if ($position === false) {
+							return false;
+						}
+						foreach (array(-1, 1) as $step) {
+							for ($i = $position + $step; $i >= 0 && $i < count($siblings); $i += $step) {
+								$sibling = $siblings[$i];
+								if ($sibling->nodetype == 1 && in_array(strtolower($sibling->tag), $lineBreakTags)) {
+									break;
+								}
+								if (($sibling->tag === 'text' || $sibling->nodetype == 1) && trim(str_replace($nbsp, '', $sibling->plaintext)) !== '') {
+									return false;
+								}
+							}
+						}
+
+						return true;
+					}
 					function gp_flatten_inner_formatting_tags_simplehtmldom($htmlString, $tagsToRemove ) {
 						// Complete body parsing
 						$doc = gptranslate_simplehtmldom_str_get_html ( $htmlString );
@@ -1866,6 +2383,10 @@ add_action ( 'template_redirect', function () {
 										}
 									}
 									if ($hasInteractive) {
+										continue;
+									}
+									// Keep the formatting tag when it is the only content of its parent: there is no context to recover
+									if (gp_is_sole_formatting_wrapper_simplehtmldom($n, $tagsToRemove)) {
 										continue;
 									}
 									$n->outertext = $n->plaintext;
@@ -1930,7 +2451,9 @@ add_action ( 'template_redirect', function () {
 				$caseInsensitive = ! empty($settings['serverside_translations_caseinsensitive']);
 				$matchQuotes = ! empty($settings['serverside_translations_matchquotes']);
 
-				processTextNodes($htmlObj, $excludedNodes, $translationsArray, $caseInsensitive, $matchQuotes, $incrementalEnabledPreserveNewTexts, $excludedWordsList, $excludedWordsReplacementMap, $settings, $originalLang, $translatedLang);
+				// Walk from the root node: the DOM object itself lists every node of the page in its flat $nodes array, so starting
+				// from it visited each text node once per ancestor and re-applied translations that contain their own key (iPhone -> iPhone-IT-IT-...)
+				processTextNodes($htmlObj->root, $excludedNodes, $translationsArray, $caseInsensitive, $matchQuotes, $incrementalEnabledPreserveNewTexts, $incrementalContext);
 				
 				// Replace page links in <a href="..."> tags based on translated aliases
 				if (!empty($translatedAliasesMap) || !empty($translatedAliasesRelativeMap)) {
@@ -1938,6 +2461,11 @@ add_action ( 'template_redirect', function () {
 					$page_exclusions = $settings['page_exclusions'] ?? '';
 					foreach ($htmlObj->find('a[href]') as $linkNode) {
 						$href = $linkNode->href;
+
+						// The links to the other languages printed by the module (hidden nav) are never rewritten
+						if (isset($linkNode->attr['data-gpt-ssr-link'])) {
+							continue;
+						}
 
 						// Check if link should be excluded from rewriting
 						if (gptranslate_should_exclude_link($href, $exclusions, $page_exclusions)) {
@@ -2085,7 +2613,7 @@ add_action ( 'template_redirect', function () {
 								break;
 							}
 						}
-						$imgNode->alt = $altText;
+						$imgNode->alt = esc_attr($altText);
 					}
 					
 					foreach ($htmlObj->find('img[title]') as $imgNode) {
@@ -2107,7 +2635,7 @@ add_action ( 'template_redirect', function () {
 								break;
 							}
 						}
-						$imgNode->title = $titleText;
+						$imgNode->title = esc_attr($titleText);
 					}
 					
 					// Check if also images 'src' are enabled to be translated
@@ -2141,11 +2669,11 @@ add_action ( 'template_redirect', function () {
 							// If a translation was found, replace src and srcset
 							if ($translatedSrcValue !== null) {
 								// Replace the src attribute
-								$imgNode->src = $translatedSrcValue;
-								
+								$imgNode->src = esc_attr($translatedSrcValue);
+
 								// Check if srcset exists and replace it with the translated src value
 								if (isset($imgNode->srcset)) {
-									$imgNode->srcset = $translatedSrcValue;
+									$imgNode->srcset = esc_attr($translatedSrcValue);
 								}
 							}
 						}
@@ -2180,11 +2708,11 @@ add_action ( 'template_redirect', function () {
 							}
 							
 							if ($translatedSrcValue !== null) {
-								$iframeNode->src = $translatedSrcValue;
+								$iframeNode->src = esc_attr($translatedSrcValue);
 							}
 						}
 					}
-					
+
 					// Check if also videos 'src' are enabled to be translated
 					if (! empty($settings['translate_srcvideos'])) {
 						foreach ($htmlObj->find('video[src], video source[src]') as $videoNode) {
@@ -2214,7 +2742,7 @@ add_action ( 'template_redirect', function () {
 							}
 							
 							if ($translatedSrcValue !== null) {
-								$videoNode->src = $translatedSrcValue;
+								$videoNode->src = esc_attr($translatedSrcValue);
 							}
 						}
 					}
@@ -2267,7 +2795,7 @@ add_action ( 'template_redirect', function () {
 						$translatedTitle = $titleNode->plaintext;
 						
 						// Set og:title with the same value as <title>
-						$metaOgTitleNode->content = trim($translatedTitle);
+						$metaOgTitleNode->content = esc_attr(trim($translatedTitle));
 					}
 				}
 				
@@ -2281,7 +2809,7 @@ add_action ( 'template_redirect', function () {
 						$translatedTitle = $titleNode->plaintext;
 						
 						// Set twitter:title with the same value as <title>
-						$metaTwitterTitleNode->content = trim($translatedTitle);
+						$metaTwitterTitleNode->content = esc_attr(trim($translatedTitle));
 					}
 				}
 
@@ -2295,17 +2823,24 @@ add_action ( 'template_redirect', function () {
 						$translatedTitle = $titleNode->plaintext;
 
 						// Set dc:title with the same value as <title>
-						$metaDcTitleNode->content = trim($translatedTitle);
+						$metaDcTitleNode->content = esc_attr(trim($translatedTitle));
 					}
 				}
-				
+
+				// Translate <meta property="og:url"> to the current translated URL, so themes/SEO
+				// plugins that already output og:url with the original-language URL get corrected
+				// to point to the actual translated page being served
+				foreach ($htmlObj->find('meta[property=og:url]') as $metaOgUrlNode) {
+					$metaOgUrlNode->content = home_url($uri);
+				}
+
 				if ($bodyElement = $htmlObj->find('body', 0)) {
 					$bodyElement->setAttribute('data-gptranslateskip', '1');
 					$bodyElement->setAttribute ( 'data-gptranslateoriginalalias', htmlspecialchars($row['pagelink'], ENT_QUOTES, 'UTF-8') );
 				}
 				
 				$modifiedHtml = $htmlObj->save();
-				$modifiedHtml = html_entity_decode($modifiedHtml, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+				$modifiedHtml = gpt_decode_page_entities($modifiedHtml);
 
 				// RESTORE protected script/style content (if protection was enabled)
 				if (!empty($settings['protect_script_style'])) {
@@ -2320,8 +2855,8 @@ add_action ( 'template_redirect', function () {
 		} elseif ($settings['serverside_translations_method'] == 'strireplace') {
 			// Solution 3: simplest approach, unconditional str_ireplace that could cause unintentional replacements
 			try {
-				$translationsArray = json_decode($row['translations'], true) ?? [];
-				$altTranslationsArray = json_decode($row['alt_translations'] ?? '', true) ?: [];
+				$translationsArray = gpt_sanitize_translation_values($row['translations']);
+				$altTranslationsArray = gpt_sanitize_translation_values($row['alt_translations'] ?? '');
 
 				// Do body page translations replacements
 				uksort($translationsArray, function ($a, $b) {
@@ -2360,11 +2895,11 @@ add_action ( 'template_redirect', function () {
 							$originalAlt = str_ireplace('"', "'", $originalAlt);
 						}
 						if ($caseInsensitive) {
-							$html = str_ireplace('alt="' . trim($originalAlt) . '"', 'alt="' . $translatedAlt . '"', $html);
-							$html = str_ireplace("alt='" . trim($originalAlt) . "'", "alt='" . $translatedAlt . "'", $html);
+							$html = str_ireplace('alt="' . trim($originalAlt) . '"', 'alt="' . esc_attr($translatedAlt) . '"', $html);
+							$html = str_ireplace("alt='" . trim($originalAlt) . "'", "alt='" . esc_attr($translatedAlt) . "'", $html);
 						} else {
-							$html = str_replace('alt="' . trim($originalAlt) . '"', 'alt="' . $translatedAlt . '"', $html);
-							$html = str_replace("alt='" . trim($originalAlt) . "'", "alt='" . $translatedAlt . "'", $html);
+							$html = str_replace('alt="' . trim($originalAlt) . '"', 'alt="' . esc_attr($translatedAlt) . '"', $html);
+							$html = str_replace("alt='" . trim($originalAlt) . "'", "alt='" . esc_attr($translatedAlt) . "'", $html);
 						}
 					}
 				}
@@ -2374,6 +2909,11 @@ add_action ( 'template_redirect', function () {
 			} catch (Exception $e) {
 				// Handle exceptions as needed
 			}
+		}
+
+		// Placeholders of the form controls, translated from the stored translations (option, after any of the methods)
+		if (!empty($settings['translate_placeholders'])) {
+			$html = gpt_apply_placeholder_translations($html, gpt_sanitize_translation_values($row['alt_translations'] ?? ''), !empty($settings['serverside_translations_caseinsensitive']));
 		}
 
 		return $html;
